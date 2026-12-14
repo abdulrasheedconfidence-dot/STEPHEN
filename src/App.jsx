@@ -4,6 +4,7 @@ import CheckoutPage from './CheckoutPage.jsx'
 import AdminPage, { OrderSuccessPage } from './AdminPage.jsx'
 import CustomerPage from './CustomerPage.jsx'
 import BookingFlow from './BookingFlow.jsx'
+import { apiFetch, customerFromAuthUser, supabase } from './supabase.js'
 
 const products = [
   { id: 'shirt', name: 'Damn Good Holidays Tee', category: 'Wearables', price: 50, image: '/images/damn-good-holidays-shirt.webp', alt: 'Green holiday T-shirt with a red and cream winter design' },
@@ -51,7 +52,13 @@ function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  useEffect(() => { fetch('/api/auth/session').then((response) => response.json()).then((result) => setCustomer(result.user || null)).catch(() => {}) }, [])
+  useEffect(() => {
+    if (!supabase) return undefined
+    let active = true
+    supabase.auth.getSession().then(({ data: { session } }) => { if (active) setCustomer(customerFromAuthUser(session?.user)) })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setCustomer(customerFromAuthUser(session?.user)))
+    return () => { active = false; subscription.unsubscribe() }
+  }, [])
 
   useEffect(() => {
     if (page !== 'home' || popupDismissed) return undefined
@@ -93,7 +100,7 @@ function App() {
     const formElement = event.currentTarget
     const details = { name: customer?.name, email: customer?.email }
     setMemberStatus('Sending your request…')
-    fetch('/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'fan-club', details }) })
+    apiFetch('/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'fan-club', details }) })
       .then(async (response) => { const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Your request could not be sent.'); setMemberStatus(`Your membership inquiry has been received. Reference ${result.reference.slice(0, 8)}.`); formElement.reset() })
       .catch((error) => setMemberStatus(error.message))
   }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, CalendarDays, Check, MapPin, Plane, Video } from 'lucide-react'
+import { apiFetch } from './supabase.js'
 
 const options = [
   { id: 'in-person', title: 'In-person meet & greet', copy: 'A personal visit, with travel arrangements discussed with the team.', icon: MapPin },
@@ -21,7 +22,7 @@ export default function BookingFlow({ user, onAccount }) {
     details.experience = experience
     if (experience === 'zoom-interview') details.travel = 'not-applicable'
     try {
-      const response = await fetch('/api/bookings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(details) })
+      const response = await apiFetch('/api/bookings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(details) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'We could not save your request.')
       setReference(result.reference); setStep(3)

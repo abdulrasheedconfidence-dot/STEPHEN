@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, LockKeyhole, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { countries } from './countries.js'
+import { apiFetch } from './supabase.js'
 
 const dollars = (value) => `$${value.toFixed(2)}`
 
@@ -26,7 +27,7 @@ export default function CheckoutPage({ cart, user, onAccount, onBack }) {
       items: cart.map(({ id, qty, size }) => ({ id, qty, size })),
     }
     try {
-      const response = await fetch('/api/checkout/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+      const response = await apiFetch('/api/checkout/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Checkout could not be opened.')
       window.location.assign(result.checkoutUrl)

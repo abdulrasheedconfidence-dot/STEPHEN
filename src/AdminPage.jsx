@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, LogOut, Package, Users, CalendarDays, DollarSign, ShieldCheck } from 'lucide-react'
+import { apiFetch } from './supabase.js'
 
 const money = (cents) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
 const dateTime = (value) => new Date(value).toLocaleString()
@@ -19,7 +20,7 @@ export default function AdminPage({ onHome }) {
 
   async function loadDashboard() {
     const [summaryResponse, orderResponse, inquiryResponse, bookingResponse, customerResponse] = await Promise.all([
-      fetch('/api/admin/overview'), fetch('/api/admin/orders'), fetch('/api/admin/inquiries'), fetch('/api/admin/bookings'), fetch('/api/admin/customers'),
+      apiFetch('/api/admin/overview'), apiFetch('/api/admin/orders'), apiFetch('/api/admin/inquiries'), apiFetch('/api/admin/bookings'), apiFetch('/api/admin/customers'),
     ])
     if ([summaryResponse, orderResponse, inquiryResponse, bookingResponse, customerResponse].some((response) => response.status === 401)) {
       setAuthenticated(false)
@@ -34,7 +35,7 @@ export default function AdminPage({ onHome }) {
   }
 
   async function updateRecord(path, payload) {
-    const response = await fetch(path, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+    const response = await apiFetch(path, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
     const result = await response.json()
     if (!response.ok) { setMessage(result.error || 'That update could not be saved.'); return }
     setMessage('Update saved.')
@@ -42,7 +43,7 @@ export default function AdminPage({ onHome }) {
   }
 
   useEffect(() => {
-    fetch('/api/admin/session').then((response) => response.json()).then(async (result) => {
+    apiFetch('/api/admin/session').then((response) => response.json()).then(async (result) => {
       setConfigured(result.configured)
       setAuthenticated(result.authenticated)
       if (result.authenticated) await loadDashboard()
@@ -52,7 +53,7 @@ export default function AdminPage({ onHome }) {
   async function signIn(event) {
     event.preventDefault()
     setMessage('')
-    const response = await fetch('/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }) })
+    const response = await apiFetch('/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }) })
     const result = await response.json()
     if (!response.ok) { setMessage(result.error || 'Sign-in was unsuccessful.'); return }
     setAuthenticated(true)
@@ -61,13 +62,13 @@ export default function AdminPage({ onHome }) {
   }
 
   async function signOut() {
-    await fetch('/api/admin/logout', { method: 'POST' })
+    await apiFetch('/api/admin/logout', { method: 'POST' })
     setAuthenticated(false)
     setOverview(null)
   }
 
   if (loading) return <main className="admin-page"><p className="admin-loading">Opening the admin area…</p></main>
-  if (!configured) return <main className="admin-page"><section className="admin-login"><button className="admin-home-link" onClick={onHome}><ArrowLeft size={14} /> HOLIDAY SHOP</button><ShieldCheck className="admin-shield" /><span className="handwritten-kicker">A private workspace</span><h1>Admin access</h1><p>Admin sign-in is not set up yet. Add an admin password, session secret, and data encryption key to the server’s private environment file.</p><details><summary>Setup instructions</summary><ol><li>Copy <code>.env.example</code> to <code>.env</code>.</li><li>Set a unique admin password of at least 16 characters.</li><li>Generate a random session secret and a base64-encoded 32-byte encryption key.</li><li>Restart the site and open this page again.</li></ol></details></section></main>
+  if (!configured) return <main className="admin-page"><section className="admin-login"><button className="admin-home-link" onClick={onHome}><ArrowLeft size={14} /> HOLIDAY SHOP</button><ShieldCheck className="admin-shield" /><span className="handwritten-kicker">A private workspace</span><h1>Admin access</h1><p>Admin sign-in is not set up yet. Add the admin password and signing secret to this project’s private Vercel environment variables.</p><details><summary>Setup instructions</summary><ol><li>In Vercel, open Project Settings, then Environment Variables.</li><li>Set <code>ADMIN_PASSWORD</code> to a unique password with at least 16 characters.</li><li>Set <code>ADMIN_SESSION_SECRET</code> to a random secret with at least 32 characters.</li><li>Redeploy and open this page again.</li></ol></details></section></main>
   if (!authenticated) return <main className="admin-page"><form className="admin-login" onSubmit={signIn}><button type="button" className="admin-home-link" onClick={onHome}><ArrowLeft size={14} /> HOLIDAY SHOP</button><ShieldCheck className="admin-shield" /><span className="handwritten-kicker">Private access</span><h1>Admin sign in</h1><p>Sign in to view orders, meet-and-greet requests, and fan club inquiries.</p><label>Admin password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>{message && <p className="checkout-error" role="alert">{message}</p>}<button className="button button-red" type="submit">SIGN IN <ArrowRight size={14} /></button></form></main>
 
   return <main className="admin-page"><div className="admin-top"><div><button className="admin-home-link" onClick={onHome}><ArrowLeft size={14} /> HOLIDAY SHOP</button><span className="handwritten-kicker">Your private overview</span><h1>Store <em>dashboard.</em></h1></div><button className="admin-signout" onClick={signOut}><LogOut size={15} /> SIGN OUT</button></div>
@@ -86,7 +87,7 @@ export function OrderSuccessPage({ onHome, onPaid }) {
   useEffect(() => {
     const sessionId = new URLSearchParams(window.location.search).get('session_id')
     if (!sessionId) { setStatus('pending'); return }
-    fetch(`/api/checkout/verify?session_id=${encodeURIComponent(sessionId)}`).then((response) => response.json()).then((result) => { setStatus(result.status === 'paid' ? 'paid' : 'pending'); if (result.status === 'paid') onPaid?.() }).catch(() => setStatus('pending'))
+    apiFetch(`/api/checkout/verify?session_id=${encodeURIComponent(sessionId)}`).then((response) => response.json()).then((result) => { setStatus(result.status === 'paid' ? 'paid' : 'pending'); if (result.status === 'paid') onPaid?.() }).catch(() => setStatus('pending'))
   }, [onPaid])
   return <main className="order-success-page"><div className="order-success-card"><span className="handwritten-kicker">A note from the holiday shop</span><h1>{status === 'paid' ? 'Your order is on its way.' : status === 'checking' ? 'Checking your order…' : 'We’re checking on your order.'}</h1><p>{status === 'paid' ? 'Your payment is confirmed. Keep an eye on your email for your receipt and delivery updates.' : status === 'checking' ? 'Please give us a moment to confirm your payment.' : 'If you completed payment, your confirmation will arrive by email shortly. You can contact the shop if you need help.'}</p><button className="button button-red" onClick={onHome}>BACK TO THE SHOP <ArrowRight size={15} /></button></div></main>
 }
