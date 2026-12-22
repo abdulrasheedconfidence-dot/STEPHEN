@@ -6,6 +6,7 @@ const products = {
   sweater: { name: 'Krusty Krab Holiday Crewneck', price: 5000, wearable: true },
   'cathedral-mug': { name: 'Cathedral Window Mug', price: 2500, wearable: false },
   'late-show-mug': { name: 'The Late Show Mug', price: 2500, wearable: false },
+  'premium-membership': { name: 'Premium Fan Club Membership', price: 89900, wearable: false },
 }
 const sizes = new Set(['S', 'M', 'L', 'XL', 'XXL'])
 const freeShippingThresholdCents = 20_000

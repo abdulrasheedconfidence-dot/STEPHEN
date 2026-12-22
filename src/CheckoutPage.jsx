@@ -1,56 +1,44 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, LockKeyhole, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { countries } from './countries.js'
-import { apiFetch } from './supabase.js'
 
 const dollars = (value) => `$${value.toFixed(2)}`
+const cryptoMethods = [
+  { id: 'bitcoin', symbol: '₿', name: 'Bitcoin', note: 'BTC network' },
+  { id: 'ethereum', symbol: 'Ξ', name: 'Ethereum', note: 'ETH network' },
+  { id: 'usdt', symbol: '₮', name: 'USDT', note: 'Network to be confirmed' },
+]
 
 export default function CheckoutPage({ cart, user, onAccount, onBack }) {
+  const [step, setStep] = useState(1)
   const [country, setCountry] = useState('US')
+  const [paymentMethod, setPaymentMethod] = useState('bitcoin')
+  const [delivery, setDelivery] = useState({ phone: '', line1: '', line2: '', city: '', region: '', postal: '' })
   const [error, setError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const deliveryForm = useRef(null)
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0)
+  const physicalSubtotal = cart.filter((item) => item.id !== 'premium-membership').reduce((sum, item) => sum + item.price * item.qty, 0)
 
-  async function submit(event) {
-    event.preventDefault()
-    setSubmitting(true)
-    setError('')
-    const form = new FormData(event.currentTarget)
-    const payload = {
-      name: form.get('name'),
-      email: form.get('email'),
-      phone: form.get('phone'),
-      address: {
-        line1: form.get('line1'), line2: form.get('line2'), city: form.get('city'),
-        region: form.get('region'), postal: form.get('postal'), country,
-      },
-      items: cart.map(({ id, qty, size }) => ({ id, qty, size })),
-    }
-    try {
-      const response = await apiFetch('/api/checkout/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'Checkout could not be opened.')
-      window.location.assign(result.checkoutUrl)
-    } catch (issue) {
-      setError(issue.message || 'Checkout could not be opened. Please try again.')
-      setSubmitting(false)
-    }
+  const update = (field) => (event) => setDelivery((current) => ({ ...current, [field]: event.target.value }))
+  const continueToPayment = () => {
+    if (!deliveryForm.current?.reportValidity()) return
+    setError(''); setStep(2)
   }
 
   if (!user) return <main className="checkout-page checkout-auth-required"><div className="account-auth-card"><span className="handwritten-kicker">Your bag is saved</span><h1>Sign in to<br /><em>check out.</em></h1><p>Create an account or sign in so you can track this order in your customer dashboard.</p><button className="button button-red" onClick={onAccount}>SIGN IN OR CREATE ACCOUNT <ArrowRight size={15} /></button><button className="checkout-back-link" onClick={onBack}><ArrowLeft size={14} /> BACK TO THE SHOP</button></div></main>
 
   return <main className="checkout-page">
-    <div className="checkout-topline"><button onClick={onBack}><ArrowLeft size={14} /> BACK TO THE SHOP</button><span><LockKeyhole size={13} /> SECURE CHECKOUT</span></div>
-    <div className="checkout-layout"><section className="checkout-main"><span className="handwritten-kicker">Almost wrapped</span><h1>Delivery <em>details.</em></h1><p className="checkout-lede">Where should we send your holiday order?</p>
-      <form className="checkout-form-page" onSubmit={submit}>
+    <div className="checkout-topline"><button onClick={onBack}><ArrowLeft size={14} /> BACK TO THE SHOP</button><span><LockKeyhole size={13} /> CHECKOUT</span></div>
+    <div className="checkout-layout"><section className="checkout-main">
+      <span className="handwritten-kicker">Almost wrapped</span><h1>{step === 1 ? <>Delivery <em>details.</em></> : step === 2 ? <>Choose your <em>payment.</em></> : <>Review your <em>order.</em></>}</h1>
+      <div className="checkout-progress-label"><span>STEP 0{step} OF 03</span><div><i style={{ width: `${step * 33.333}%` }} /></div><span>{step === 1 ? 'DELIVERY' : step === 2 ? 'PAYMENT' : 'REVIEW'}</span></div>
+      {step === 1 ? <><p className="checkout-lede">Where should we send the physical items in your bag?</p><form className="checkout-form-page" ref={deliveryForm} onSubmit={(event) => event.preventDefault()}>
         <div className="checkout-section-title"><span>01</span><h2>Contact information</h2></div>
-        <div className="checkout-fields"><label className="checkout-wide">Full name<input name="name" autoComplete="name" value={user.name} readOnly required maxLength="120" /></label><label>Email address<input name="email" autoComplete="email" type="email" value={user.email} readOnly required maxLength="254" /></label><label>Phone number<input name="phone" autoComplete="tel" type="tel" required maxLength="40" /></label></div>
-        <div className="checkout-section-title address-title"><span>02</span><h2>Shipping address</h2></div>
-        <div className="checkout-fields"><label className="checkout-wide">Country or region<span className="checkout-select-wrap"><select name="country" value={country} onChange={(event) => setCountry(event.target.value)} required>{countries.map(({ code, name }) => <option value={code} key={code}>{name}</option>)}</select><ChevronDown size={15} /></span></label><label className="checkout-wide">Address<input name="line1" autoComplete="address-line1" required maxLength="180" /></label><label className="checkout-wide">Apartment, suite, etc. <span className="optional">OPTIONAL</span><input name="line2" autoComplete="address-line2" maxLength="180" /></label><label>City<input name="city" autoComplete="address-level2" required maxLength="100" /></label><label>State, province, or region<input name="region" autoComplete="address-level1" required maxLength="100" /></label><label>ZIP or postal code<input name="postal" autoComplete="postal-code" required maxLength="24" /></label></div>
-        <div className="checkout-security-note"><ShieldCheck size={17} /><span>Your card details are entered on the secure payment page. They are not stored on this site.</span></div>
-        {error && <p className="checkout-error" role="alert">{error}</p>}
-        <button className="button button-red checkout-continue" type="submit" disabled={submitting || !cart.length}>{submitting ? 'OPENING SECURE CHECKOUT…' : <>CONTINUE TO PAYMENT <ArrowRight size={15} /></>}</button>
-      </form>
-    </section><aside className="checkout-summary"><span className="section-overline">YOUR HOLIDAY BAG</span><h2>Order summary</h2><div className="checkout-lines">{cart.map((item) => <div className="checkout-line" key={item.key}><div className="checkout-line-image"><img src={item.image} alt="" /><b>{item.qty}</b></div><div><strong>{item.name}</strong>{item.size && <small>Size {item.size}</small>}<small>Qty {item.qty}</small></div><b>{dollars(item.price * item.qty)}</b></div>)}</div><div className="checkout-totals"><div><span>Subtotal</span><b>{dollars(subtotal)}</b></div><div><span>Shipping</span><small>{subtotal >= 200 ? 'Free' : 'Shown at payment'}</small></div><div><span>Tax</span><small>Calculated at payment</small></div><div className="checkout-grand"><span>Merchandise total</span><b>{dollars(subtotal)} <small>USD before tax</small></b></div></div><p className="checkout-summary-note"><ShoppingBag size={14} /> Free shipping on orders of $200 or more. Rates and tax are shown before payment.</p></aside></div>
+        <div className="checkout-fields"><label className="checkout-wide">Full name<input name="name" autoComplete="name" value={user.name} readOnly required maxLength="120" /></label><label>Email address<input name="email" autoComplete="email" type="email" value={user.email} readOnly required maxLength="254" /></label><label>Phone number<input name="phone" autoComplete="tel" type="tel" value={delivery.phone} onChange={update('phone')} required maxLength="40" /></label></div>
+        {cart.some((item) => item.id !== 'premium-membership') && <><div className="checkout-section-title address-title"><span>02</span><h2>Shipping address</h2></div><div className="checkout-fields"><label className="checkout-wide">Country or region<span className="checkout-select-wrap"><select name="country" value={country} onChange={(event) => setCountry(event.target.value)} required>{countries.map(({ code, name }) => <option value={code} key={code}>{name}</option>)}</select><ChevronDown size={15} /></span></label><label className="checkout-wide">Address<input name="line1" autoComplete="address-line1" value={delivery.line1} onChange={update('line1')} required maxLength="180" /></label><label className="checkout-wide">Apartment, suite, etc. <span className="optional">OPTIONAL</span><input name="line2" autoComplete="address-line2" value={delivery.line2} onChange={update('line2')} maxLength="180" /></label><label>City<input name="city" autoComplete="address-level2" value={delivery.city} onChange={update('city')} required maxLength="100" /></label><label>State, province, or region<input name="region" autoComplete="address-level1" value={delivery.region} onChange={update('region')} required maxLength="100" /></label><label>ZIP or postal code<input name="postal" autoComplete="postal-code" value={delivery.postal} onChange={update('postal')} required maxLength="24" /></label></div></>}
+        {cart.every((item) => item.id === 'premium-membership') && <p className="checkout-digital-note">Your bag contains a digital fan club membership, so a shipping address is not needed.</p>}
+        <div className="checkout-step-actions"><button type="button" className="checkout-back-link" onClick={onBack}><ArrowLeft size={14} /> BACK TO BAG</button><button className="button button-red checkout-continue" type="button" onClick={continueToPayment}>CONTINUE <ArrowRight size={15} /></button></div>
+      </form></> : step === 2 ? <><p className="checkout-lede">Select a cryptocurrency for payment. Wallet instructions will follow after setup is complete.</p><fieldset className="crypto-options checkout-crypto-options" aria-label="Cryptocurrency payment method"><legend>Payment method</legend>{cryptoMethods.map((method) => <label className={`crypto-option ${paymentMethod === method.id ? 'selected' : ''}`} key={method.id}><input type="radio" name="paymentMethod" value={method.id} checked={paymentMethod === method.id} onChange={() => setPaymentMethod(method.id)} /><span className={`crypto-symbol ${method.id}`}>{method.symbol}</span><span className="crypto-copy"><b>{method.name}</b><small>{method.note}</small></span><span className="crypto-radio" aria-hidden="true" /></label>)}</fieldset><div className="checkout-security-note"><ShieldCheck size={17} /><span>No wallet address, payment instructions, or confirmed charge is available yet.</span></div><div className="checkout-step-actions"><button type="button" className="checkout-back-link" onClick={() => setStep(1)}><ArrowLeft size={14} /> DELIVERY</button><button className="button button-red checkout-continue" type="button" onClick={() => setStep(3)}>REVIEW ORDER <ArrowRight size={15} /></button></div></> : <><p className="checkout-lede">Check your order before continuing.</p><div className="checkout-review-card"><h2>Delivery details</h2><p>{user.name}<br />{user.email}<br />{delivery.phone}</p>{cart.some((item) => item.id !== 'premium-membership') && <p>{delivery.line1}{delivery.line2 ? `, ${delivery.line2}` : ''}<br />{delivery.city}, {delivery.region} {delivery.postal}<br />{countries.find((item) => item.code === country)?.name}</p>}<button type="button" onClick={() => setStep(1)}>EDIT</button></div><div className="checkout-review-card"><h2>Payment method</h2><p><b>{cryptoMethods.find((method) => method.id === paymentMethod)?.name}</b><br />Wallet details will be shown when configured.</p><button type="button" onClick={() => setStep(2)}>EDIT</button></div><div className="checkout-review-card"><h2>Order total</h2><p>{cart.length} item{cart.length === 1 ? '' : 's'} · {dollars(subtotal)} USD before tax</p></div>{error && <p className="checkout-error" role="alert">{error}</p>}<div className="checkout-security-note"><ShieldCheck size={17} /><span>Your order is not submitted and no payment is taken until wallet setup and payment verification are connected.</span></div><div className="checkout-step-actions"><button type="button" className="checkout-back-link" onClick={() => setStep(2)}><ArrowLeft size={14} /> PAYMENT</button><button className="button button-red checkout-continue" type="button" disabled>WALLET SETUP REQUIRED</button></div></>}
+    </section><aside className="checkout-summary"><span className="section-overline">YOUR HOLIDAY BAG</span><h2>Order summary</h2><div className="checkout-lines">{cart.map((item) => <div className="checkout-line" key={item.key}><div className="checkout-line-image"><img src={item.image} alt="" /><b>{item.qty}</b></div><div><strong>{item.name}</strong>{item.size && <small>Size {item.size}</small>}<small>Qty {item.qty}</small></div><b>{dollars(item.price * item.qty)}</b></div>)}</div><div className="checkout-totals"><div><span>Subtotal</span><b>{dollars(subtotal)}</b></div><div><span>Shipping</span><small>{physicalSubtotal === 0 ? 'Digital item' : physicalSubtotal >= 200 ? 'Free' : 'Rate to confirm'}</small></div><div><span>Tax</span><small>Shown before payment</small></div><div className="checkout-grand"><span>Order total</span><b>{dollars(subtotal)} <small>USD before tax</small></b></div></div><p className="checkout-summary-note"><ShoppingBag size={14} /> Free shipping on physical orders of $200 or more.</p></aside></div>
   </main>
 }
