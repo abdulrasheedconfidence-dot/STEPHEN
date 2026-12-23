@@ -267,11 +267,12 @@ export default async function handler(request) {
       })
       const subtotalCents = lines.reduce((sum, line) => sum + line.price * line.qty, 0)
       const physicalSubtotalCents = lines.filter((line) => line.id !== 'premium-membership').reduce((sum, line) => sum + line.price * line.qty, 0)
-      if (physicalSubtotalCents > 0 && physicalSubtotalCents < freeShippingThresholdCents) throw new ApiError(409, 'Shipping is free for physical orders of $200 or more. The shipping charge for this smaller order still needs to be confirmed before payment.')
+      const shippingCents = physicalSubtotalCents > 0 && physicalSubtotalCents < freeShippingThresholdCents ? 1_900 : 0
+      const totalCents = subtotalCents + shippingCents
       const id = randomUUID()
-      const customerDetails = { name: user.name, email: user.email, phone: input.phone.trim(), address, paymentMethod: input.paymentMethod }
-      assertDb(await supabase.from('orders').insert({ id, user_id: user.id, status: 'payment_pending', currency: 'USD', total_cents: subtotalCents, items: lines, customer_encrypted: encrypt(customerDetails) }))
-      return response(201, { received: true, reference: id, amountCents: subtotalCents })
+      const customerDetails = { name: user.name, email: user.email, phone: input.phone.trim(), address, paymentMethod: input.paymentMethod, subtotalCents, shippingCents, totalCents }
+      assertDb(await supabase.from('orders').insert({ id, user_id: user.id, status: 'payment_pending', currency: 'USD', total_cents: totalCents, items: lines, customer_encrypted: encrypt(customerDetails) }))
+      return response(201, { received: true, reference: id, subtotalCents, shippingCents, amountCents: totalCents, currency: 'USD' })
     }
 
     if (request.method === 'POST' && path === '/api/payment-proof') {

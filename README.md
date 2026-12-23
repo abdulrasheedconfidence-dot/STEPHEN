@@ -44,7 +44,7 @@ Meet-and-greet bookings save a pending record, show the selected crypto wallet, 
 
 The active storefront checkout uses BTC, ETH, and USDT on Ethereum (ERC-20). It does not call Stripe, so Stripe keys are not required for these checkout and booking flows. Payment screenshots are stored in a private Supabase bucket; run `supabase/payment_proofs.sql` once in the Supabase SQL Editor before accepting uploads. Staff manually review screenshots and mark orders or bookings after verification. The site displays USD amounts; it does not lock a crypto conversion rate.
 
-Physical orders of $200 or more receive free shipping. Physical orders under $200 remain blocked until a shipping rate is supplied. Tax is not calculated in the current crypto checkout and the displayed total is before tax.
+Physical orders under $200 have a fixed $19 shipping fee. Physical orders of $200 or more ship free. Tax is not calculated in the current crypto checkout and the displayed total is before tax.
 
 Optional request email notifications use Resend. Set `RESEND_API_KEY`, `NOTIFICATION_EMAIL`, and `NOTIFICATION_FROM`. Without those, submitted requests are still saved and visible in the admin area.
 
