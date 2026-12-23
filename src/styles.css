@@ -103,6 +103,7 @@ body{background:var(--warm-paper);color:var(--ink)}.holiday-ribbon{height:35px;b
 .payment-handoff-summary>small{font-size:12px;color:#626b61}
 .payment-handoff-button{display:flex;width:100%;min-height:50px;align-items:center;justify-content:center;gap:10px;text-decoration:none}
 .payment-handoff-note{display:flex;align-items:flex-start;gap:8px;margin:13px 0 0!important;font-size:11px!important;color:#77796f!important}
+.payment-reply-reminder{margin:14px 0 0!important;padding:12px 14px;background:#f3efe5;border-left:3px solid var(--brass);font-size:12px!important;line-height:1.55!important;color:var(--pine)!important}
 .payment-handoff-note svg{flex:none;color:#718164}
 .payment-email-missing{padding:12px;background:#faece8;color:#842b31!important}
 .payment-email-missing code{font-size:.9em}
