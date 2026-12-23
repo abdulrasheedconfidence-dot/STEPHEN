@@ -1,6 +1,6 @@
 # A Colbert Christmas
 
-A responsive holiday storefront with Supabase customer sign-in and Postgres storage, Vercel Functions for the private API, crypto checkout with manual payment review, an admin dashboard, premium fan club membership, and a guided meet-and-greet booking flow.
+A responsive holiday storefront with Supabase customer sign-in and Postgres storage, Vercel Functions for the private API, an email-based payment request flow, an admin dashboard, premium fan club membership, and a guided meet-and-greet booking flow.
 
 ## Connect the existing Supabase project
 
@@ -40,13 +40,13 @@ Customer passwords and sessions are managed by Supabase Auth. API requests inclu
 
 Orders, booking details, fan club inquiries, and admin booking notes are encrypted with AES-256-GCM before storage. The API decrypts them only for the signed-in customer or admin dashboard. Row Level Security is enabled on all tables, and customer read policies limit direct table access to that customer's rows.
 
-Meet-and-greet bookings save a pending record, show the selected crypto wallet, and accept a payment screenshot for manual review. A screenshot does not confirm a booking; staff must verify the payment and date. The current packages are $5,000 for standard flight (one day), $15,000 for private jet (three days), and $599 for Zoom. Christmas holiday bookings close after December 25, 2026.
+Meet-and-greet bookings save a pending record and let the customer request payment details by email. The request includes the selected payment preference and amount; the booking is not confirmed until staff verify payment and date availability. The current packages are $5,000 for standard flight (one day), $15,000 for private jet (three days), and $599 for Zoom. Christmas holiday bookings close after December 25, 2026.
 
-## Crypto payments and email setup
+## Payment requests and email setup
 
-The active storefront checkout uses BTC, ETH, and USDT on Ethereum (ERC-20). It does not call Stripe, so Stripe keys are not required for these checkout and booking flows. Payment screenshots are stored in a private Supabase bucket; run `supabase/payment_proofs.sql` once in the Supabase SQL Editor before accepting uploads. Staff manually review screenshots and mark orders or bookings after verification. The wallet screen fetches indicative USD-to-crypto quotes from CoinGecko and caches rates for 30 seconds; the amount is not locked and staff still verify what arrived.
+Checkout and meet-and-greet booking let customers select cryptocurrency, PayPal, bank/wire transfer, or card as their preferred payment method. The site saves the order or booking, then opens a pre-filled email draft addressed to `support.stephencolbertonline@gmail.com` with the reference, USD amount, and selected method. The customer must send the draft themselves. No payment is processed or confirmed by the website; the team replies with current payment instructions and verifies payment manually. The support address can be changed with the public Vite variable `VITE_PAYMENT_SUPPORT_EMAIL`.
 
-Physical orders under $200 have a fixed $19 shipping fee. Physical orders of $200 or more ship free. Tax is not calculated in the current crypto checkout and the displayed total is before tax.
+Physical orders under $200 have a fixed $19 shipping fee. Physical orders of $200 or more ship free. Tax is not calculated and the displayed total is before tax.
 
 ### Resend notifications and branded Supabase Auth email
 

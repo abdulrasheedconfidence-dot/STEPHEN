@@ -304,16 +304,16 @@ export async function handleRequest(request) {
       if (!experiences.has(details.experience) || !travel.has(details.travel) || !validTravel || !validHolidayWindow || !validText(details.location, 180) || !validDate || !validTime || !Number.isInteger(guests) || guests < 1 || guests > 20 || days !== expectedDays || details.endDate !== expectedEndDate) throw new ApiError(400, details.experience === 'holiday-experience' && !validHolidayWindow ? 'Christmas holiday bookings are only available through December 25, 2026.' : 'Complete the experience, travel package, dates, time, location, and guest count.')
       const id = randomUUID()
       const payload = { ...details, priceCents: expectedPriceCents, currency: 'USD', name: user.name, email: user.email }
-      if (!['bitcoin', 'ethereum', 'usdt'].includes(details.paymentMethod)) throw new ApiError(400, 'Choose a cryptocurrency payment method.')
-      assertDb(await supabase.from('bookings').insert({ id, user_id: user.id, status: 'payment_pending', details_encrypted: encrypt(payload) }))
+      if (!['crypto', 'paypal', 'bank-transfer', 'card'].includes(details.paymentMethod)) throw new ApiError(400, 'Choose a preferred payment method.')
+      assertDb(await supabase.from('bookings').insert({ id, user_id: user.id, status: 'awaiting_payment', details_encrypted: encrypt(payload) }))
       const emailSent = await notifyInbox('meet-and-greet', payload, id)
       return response(201, { received: true, reference: id, emailSent, amountCents: expectedPriceCents })
     }
 
-    if (request.method === 'POST' && path === '/api/checkout/crypto-order') {
+    if (request.method === 'POST' && ['/api/checkout/order', '/api/checkout/crypto-order'].includes(path)) {
       const user = await requireCustomer(request, supabase)
       const input = await body(request)
-      if (!validText(input.phone, 40) || !['bitcoin', 'ethereum', 'usdt'].includes(input.paymentMethod)) throw new ApiError(400, 'Enter a phone number and choose a crypto payment method.')
+      if (!validText(input.phone, 40) || !['crypto', 'paypal', 'bank-transfer', 'card'].includes(input.paymentMethod)) throw new ApiError(400, 'Enter a phone number and choose a preferred payment method.')
       if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 20) throw new ApiError(400, 'Your bag is empty or has too many line items.')
       const hasPhysicalItem = input.items.some((item) => item.id !== 'premium-membership')
       const address = input.address || {}
@@ -329,7 +329,7 @@ export async function handleRequest(request) {
       const totalCents = subtotalCents + shippingCents
       const id = randomUUID()
       const customerDetails = { name: user.name, email: user.email, phone: input.phone.trim(), address, paymentMethod: input.paymentMethod, subtotalCents, shippingCents, totalCents }
-      assertDb(await supabase.from('orders').insert({ id, user_id: user.id, status: 'payment_pending', currency: 'USD', total_cents: totalCents, items: lines, customer_encrypted: encrypt(customerDetails) }))
+      assertDb(await supabase.from('orders').insert({ id, user_id: user.id, status: 'awaiting_payment', currency: 'USD', total_cents: totalCents, items: lines, customer_encrypted: encrypt(customerDetails) }))
       return response(201, { received: true, reference: id, subtotalCents, shippingCents, amountCents: totalCents, currency: 'USD' })
     }
 
@@ -483,7 +483,7 @@ export async function handleRequest(request) {
       const orderMatch = path.match(/^\/api\/admin\/orders\/([\w-]+)$/)
       if (request.method === 'PATCH' && orderMatch) {
         const input = await body(request)
-        if (!['payment_pending', 'payment_review', 'paid', 'fulfilled', 'cancelled', 'refunded'].includes(input.status)) throw new ApiError(400, 'Choose a valid order status.')
+        if (!['payment_pending', 'payment_review', 'awaiting_payment', 'paid', 'fulfilled', 'cancelled', 'refunded'].includes(input.status)) throw new ApiError(400, 'Choose a valid order status.')
         const old = assertDb(await supabase.from('orders').select('id,user_id,status,total_cents,customer_encrypted').eq('id', orderMatch[1]).maybeSingle())
         if (!old) throw new ApiError(404, 'That order could not be found.')
         assertDb(await supabase.from('orders').update({ status: input.status }).eq('id', orderMatch[1]))
@@ -497,7 +497,7 @@ export async function handleRequest(request) {
       const bookingMatch = path.match(/^\/api\/admin\/bookings\/([\w-]+)$/)
       if (request.method === 'PATCH' && bookingMatch) {
         const input = await body(request)
-        if (!['payment_pending', 'payment_review', 'request_received', 'in_review', 'quoted', 'confirmed', 'completed', 'declined'].includes(input.status) || (input.note && typeof input.note !== 'string') || String(input.note || '').length > 2000) throw new ApiError(400, 'Choose a valid booking status and note.')
+        if (!['payment_pending', 'payment_review', 'awaiting_payment', 'request_received', 'in_review', 'quoted', 'confirmed', 'completed', 'declined'].includes(input.status) || (input.note && typeof input.note !== 'string') || String(input.note || '').length > 2000) throw new ApiError(400, 'Choose a valid booking status and note.')
         const old = assertDb(await supabase.from('bookings').select('id,status,details_encrypted').eq('id', bookingMatch[1]).maybeSingle())
         if (!old) throw new ApiError(404, 'That booking could not be found.')
         assertDb(await supabase.from('bookings').update({ status: input.status, admin_note_encrypted: input.note ? encrypt(input.note) : null }).eq('id', bookingMatch[1]))
