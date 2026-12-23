@@ -4,7 +4,7 @@ import { apiFetch } from './supabase.js'
 
 const money = (cents) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
 const dateTime = (value) => new Date(value).toLocaleString()
-const paymentLabel = (value) => ({ crypto: 'Cryptocurrency', paypal: 'PayPal', 'bank-transfer': 'Bank or wire transfer', card: 'Card' }[value] || value || 'Not selected')
+const paymentLabel = (value) => ({ crypto: 'Crypto', paypal: 'PayPal', 'bank-transfer': 'Bank or wire transfer', card: 'Card payments' }[value] || value || 'Not selected')
 
 export default function AdminPage({ onHome }) {
   const [configured, setConfigured] = useState(null)
