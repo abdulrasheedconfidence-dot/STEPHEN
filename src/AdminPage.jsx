@@ -39,7 +39,7 @@ export default function AdminPage({ onHome }) {
     const response = await apiFetch(path, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
     const result = await response.json()
     if (!response.ok) { setMessage(result.error || 'That update could not be saved.'); return }
-    setMessage('Update saved.')
+    setMessage(result.emailSent === false ? 'Update saved, but the customer email was not sent. Check Resend configuration and Vercel logs.' : result.emailSent ? 'Update saved and customer email sent.' : 'Update saved.')
     await loadDashboard()
   }
 

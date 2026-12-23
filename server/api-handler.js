@@ -10,6 +10,7 @@ const products = {
 }
 const sizes = new Set(['S', 'M', 'L', 'XL', 'XXL'])
 const freeShippingThresholdCents = 20_000
+let cryptoPriceCache = { expiresAt: 0, prices: null, updatedAt: null }
 
 class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status }
@@ -97,17 +98,62 @@ async function requireCustomer(request, supabase) {
   return user
 }
 
-async function notifyInbox(kind, details, reference) {
+function siteOrigin() {
+  return (process.env.PUBLIC_BASE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '')).replace(/\/$/, '')
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
+}
+
+async function sendResendEmail({ to, subject, text, title, paragraphs = [], ctaLabel, ctaUrl }) {
   const key = process.env.RESEND_API_KEY
-  const to = process.env.NOTIFICATION_EMAIL
   const from = process.env.NOTIFICATION_FROM
-  if (!key || !to || !from) return false
+  if (!key || !from || !to) return false
+  const origin = siteOrigin()
+  const safeTitle = escapeHtml(title || subject)
+  const safeParagraphs = paragraphs.map((paragraph) => `<p style="font:16px/1.65 Arial,sans-serif;color:#43504a;margin:0 0 14px">${escapeHtml(paragraph)}</p>`).join('')
+  const button = ctaLabel && ctaUrl ? `<p style="margin:24px 0"><a href="${escapeHtml(ctaUrl)}" style="background:#8e2632;color:#fff;padding:13px 18px;text-decoration:none;font:bold 13px Arial,sans-serif">${escapeHtml(ctaLabel)}</a></p>` : ''
+  const html = `<div style="background:#f6f2e8;padding:30px 14px"><div style="max-width:560px;margin:auto;background:#fffdf7;border-top:4px solid #173a32;padding:28px"><p style="font:bold 11px Arial,sans-serif;letter-spacing:2px;color:#173a32">A COLBERT CHRISTMAS</p><h1 style="font:600 30px Georgia,serif;color:#173a32;margin:20px 0">${safeTitle}</h1>${safeParagraphs}${button}<p style="font:12px/1.6 Arial,sans-serif;color:#77796f">This message was sent by the A Colbert Christmas website.</p>${origin ? `<p style="font:12px Arial,sans-serif"><a href="${escapeHtml(origin)}" style="color:#173a32">Visit the holiday shop</a></p>` : ''}</div></div>`
+  try {
+    const result = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject, text, html }) })
+    if (!result.ok) console.error('[email] Resend rejected an email', { status: result.status, to, subject })
+    return result.ok
+  } catch (error) {
+    console.error('[email] Resend request failed', { to, subject, message: error?.message })
+    return false
+  }
+}
+
+async function notifyInbox(kind, details, reference) {
+  const to = process.env.NOTIFICATION_EMAIL
+  if (!to) return false
   const subject = kind === 'meet-and-greet' ? 'New Colbert Christmas meet-and-greet request' : 'New Colbert Nation fan club inquiry'
   const text = [`Reference: ${reference}`, `Request type: ${kind}`, `Name: ${details.name}`, `Email: ${details.email}`, details.phone ? `Phone: ${details.phone}` : '', ...Object.entries(details).filter(([name]) => !['name', 'email', 'phone'].includes(name)).map(([name, value]) => `${name}: ${value}`)].filter(Boolean).join('\n')
-  try {
-    const result = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject, text }) })
-    return result.ok
-  } catch { return false }
+  return sendResendEmail({ to, subject, title: 'A new request arrived', paragraphs: [`Reference: ${reference}`, `Type: ${kind}`, `Customer: ${details.name} (${details.email})`, 'Open the admin workspace to review details.'], ctaLabel: 'OPEN ADMIN', ctaUrl: `${siteOrigin()}/admin`, text })
+}
+
+async function getCryptoPrices() {
+  if (cryptoPriceCache.prices && cryptoPriceCache.expiresAt > Date.now()) return cryptoPriceCache
+  const result = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether&vs_currencies=usd&include_last_updated_at=true', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) })
+  if (!result.ok) throw new ApiError(503, 'Live cryptocurrency rates are temporarily unavailable. Refresh the quote in a moment.')
+  const data = await result.json()
+  const prices = { bitcoin: Number(data.bitcoin?.usd), ethereum: Number(data.ethereum?.usd), usdt: Number(data.tether?.usd) }
+  if (Object.values(prices).some((price) => !Number.isFinite(price) || price <= 0)) throw new ApiError(503, 'Live cryptocurrency rates are temporarily unavailable. Refresh the quote in a moment.')
+  const updatedAt = Math.min(...['bitcoin', 'ethereum', 'tether'].map((coin) => Number(data[coin]?.last_updated_at) || Math.floor(Date.now() / 1000))) * 1000
+  cryptoPriceCache = { prices, updatedAt, expiresAt: Date.now() + 30_000 }
+  return cryptoPriceCache
+}
+
+async function notifyPaymentProof(recordType, reference, details, amountCents) {
+  const methodNames = { bitcoin: 'Bitcoin', ethereum: 'Ethereum', usdt: 'USDT on Ethereum (ERC-20)' }
+  const label = recordType === 'booking' ? 'meet-and-greet booking' : 'store order'
+  const adminEmail = process.env.NOTIFICATION_EMAIL
+  const cryptoQuoteLine = details.quotedCryptoAmount ? `Approximate quote at upload: ${details.quotedCryptoAmount} ${details.paymentMethod === 'bitcoin' ? 'BTC' : details.paymentMethod === 'ethereum' ? 'ETH' : 'USDT'} (1 coin = $${Number(details.quoteRateUsd).toLocaleString('en-US')} USD).` : ''
+  const adminNotice = adminEmail ? sendResendEmail({ to: adminEmail, subject: `Payment proof submitted · ${label}`, title: 'Payment proof needs review', paragraphs: [`A customer uploaded payment proof for ${label} ${reference}.`, `Customer: ${details.name} (${details.email})`, `Method: ${methodNames[details.paymentMethod] || details.paymentMethod}`, `Amount: $${(amountCents / 100).toFixed(2)} USD`, cryptoQuoteLine, details.transactionHash ? `Transaction ID: ${details.transactionHash}` : 'No transaction ID was provided.', 'The payment is still pending until you review it in the admin workspace.'], ctaLabel: 'REVIEW PAYMENT PROOF', ctaUrl: `${siteOrigin()}/admin`, text: `Payment proof submitted for ${label} ${reference}.\nCustomer: ${details.name} (${details.email})\nMethod: ${methodNames[details.paymentMethod] || details.paymentMethod}\nAmount: $${(amountCents / 100).toFixed(2)} USD\n${cryptoQuoteLine}\n${details.transactionHash ? `Transaction ID: ${details.transactionHash}` : 'No transaction ID provided.'}` }) : Promise.resolve(false)
+  const customerNotice = sendResendEmail({ to: details.email, subject: `We received your ${recordType === 'booking' ? 'booking' : 'order'} payment proof`, title: 'Your payment proof is with the team', paragraphs: [`We received the payment screenshot for your ${label}.`, `Reference: ${reference}`, `Amount submitted: $${(amountCents / 100).toFixed(2)} USD`, cryptoQuoteLine, 'The team will review the transfer and update you when it has been checked. This email is not a payment or booking confirmation.'], text: `We received your payment screenshot. Reference: ${reference}. Amount: $${(amountCents / 100).toFixed(2)} USD. ${cryptoQuoteLine} The team will review it. This is not a payment or booking confirmation.` })
+  const [adminSent, customerSent] = await Promise.all([adminNotice, customerNotice])
+  return { adminSent, customerSent }
 }
 
 async function stripeCustomer(contact, address) {
@@ -190,6 +236,15 @@ export async function handleRequest(request) {
   try {
     if (request.method === 'GET' && path === '/api/health') {
       return response(200, { ok: true, supabaseConfigured: Boolean(process.env.SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)), stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY) })
+    }
+    if (request.method === 'GET' && path === '/api/crypto-quote') {
+      const method = url.searchParams.get('method') || ''
+      const amountCents = Number(url.searchParams.get('amountCents'))
+      if (!['bitcoin', 'ethereum', 'usdt'].includes(method) || !Number.isSafeInteger(amountCents) || amountCents < 1 || amountCents > 100_000_000) throw new ApiError(400, 'Choose a valid coin and payment amount.')
+      const quote = await getCryptoPrices()
+      const rateUsd = quote.prices[method]
+      const cryptoAmount = amountCents / 100 / rateUsd
+      return response(200, { method, currency: method === 'bitcoin' ? 'BTC' : method === 'ethereum' ? 'ETH' : 'USDT', amountCents, rateUsd, cryptoAmount, updatedAt: new Date(quote.updatedAt).toISOString(), source: 'CoinGecko' })
     }
     if (request.method === 'GET' && path === '/api/admin/session') return response(200, { configured: adminConfigured(), authenticated: isAdmin(request) })
     if (request.method === 'POST' && path === '/api/admin/login') {
@@ -289,9 +344,14 @@ export async function handleRequest(request) {
       if (!['order', 'booking'].includes(recordType) || !/^[0-9a-f-]{36}$/i.test(recordId) || !['bitcoin', 'ethereum', 'usdt'].includes(paymentMethod)) throw new ApiError(400, 'Payment proof details are incomplete.')
       if (!file || typeof file.arrayBuffer !== 'function' || file.size < 1 || file.size > 4 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new ApiError(400, 'Choose a PNG, JPG, or WebP screenshot up to 4 MB.')
       if (transactionHash.length > 180) throw new ApiError(400, 'The transaction ID is too long.')
+      const quoteRateUsd = Number(form.get('quoteRateUsd'))
+      const quotedCryptoAmount = Number(form.get('quotedCryptoAmount'))
+      const quoteUpdatedAt = String(form.get('quoteUpdatedAt') || '')
+      const validQuote = Number.isFinite(quoteRateUsd) && quoteRateUsd > 0 && Number.isFinite(quotedCryptoAmount) && quotedCryptoAmount > 0 && !Number.isNaN(Date.parse(quoteUpdatedAt))
       const table = recordType === 'order' ? 'orders' : 'bookings'
       const encryptedColumn = recordType === 'order' ? 'customer_encrypted' : 'details_encrypted'
-      const query = await supabase.from(table).select(`id,user_id,status,${encryptedColumn}`).eq('id', recordId).eq('user_id', user.id).maybeSingle()
+      const selectColumns = recordType === 'order' ? `id,user_id,status,total_cents,${encryptedColumn}` : `id,user_id,status,${encryptedColumn}`
+      const query = await supabase.from(table).select(selectColumns).eq('id', recordId).eq('user_id', user.id).maybeSingle()
       const row = assertDb(query)
       if (!row) throw new ApiError(404, 'That payment request could not be found.')
       if (row.status !== 'payment_pending') throw new ApiError(409, 'Payment proof has already been submitted or this request is no longer awaiting payment.')
@@ -300,9 +360,11 @@ export async function handleRequest(request) {
       const upload = await supabase.storage.from('payment-proofs').upload(storagePath, Buffer.from(await file.arrayBuffer()), { contentType: file.type, upsert: false })
       if (upload.error) throw new ApiError(503, 'The screenshot upload service is not ready. Please try again later.')
       const record = decrypt(row[encryptedColumn])
-      const updatedRecord = { ...record, paymentMethod, transactionHash, paymentProofPath: storagePath, paymentProofUploadedAt: new Date().toISOString() }
+      const updatedRecord = { ...record, paymentMethod, transactionHash, ...(validQuote ? { quoteRateUsd, quotedCryptoAmount, quoteUpdatedAt } : {}), paymentProofPath: storagePath, paymentProofUploadedAt: new Date().toISOString() }
       assertDb(await supabase.from(table).update({ status: 'payment_review', [encryptedColumn]: encrypt(updatedRecord) }).eq('id', recordId).eq('user_id', user.id))
-      return response(201, { received: true, status: 'payment_review' })
+      const amountCents = recordType === 'order' ? row.total_cents : record.priceCents || 0
+      const emails = await notifyPaymentProof(recordType, recordId, updatedRecord, amountCents)
+      return response(201, { received: true, status: 'payment_review', notifications: emails })
     }
 
     if (request.method === 'POST' && path === '/api/checkout/session') {
@@ -422,17 +484,30 @@ export async function handleRequest(request) {
       if (request.method === 'PATCH' && orderMatch) {
         const input = await body(request)
         if (!['payment_pending', 'payment_review', 'paid', 'fulfilled', 'cancelled', 'refunded'].includes(input.status)) throw new ApiError(400, 'Choose a valid order status.')
-        const result = await supabase.from('orders').update({ status: input.status }).eq('id', orderMatch[1]).select('id').maybeSingle()
-        if (!assertDb(result)) throw new ApiError(404, 'That order could not be found.')
-        return response(200, { updated: true })
+        const old = assertDb(await supabase.from('orders').select('id,user_id,status,total_cents,customer_encrypted').eq('id', orderMatch[1]).maybeSingle())
+        if (!old) throw new ApiError(404, 'That order could not be found.')
+        assertDb(await supabase.from('orders').update({ status: input.status }).eq('id', orderMatch[1]))
+        let emailSent = false
+        if (input.status === 'paid' && old.status !== 'paid') {
+          const details = decrypt(old.customer_encrypted)
+          emailSent = await sendResendEmail({ to: details.email, subject: 'Your Colbert Christmas order payment is approved', title: 'Payment approved', paragraphs: [`Your payment for order ${old.id} has been reviewed and approved.`, `Amount: $${(old.total_cents / 100).toFixed(2)} USD`, 'Your order is now marked paid. The team will follow up with fulfillment details when available.'], ctaLabel: 'VIEW YOUR ACCOUNT', ctaUrl: `${siteOrigin()}/account`, text: `Your payment for order ${old.id} has been reviewed and approved. Amount: $${(old.total_cents / 100).toFixed(2)} USD.` })
+        }
+        return response(200, { updated: true, emailSent })
       }
       const bookingMatch = path.match(/^\/api\/admin\/bookings\/([\w-]+)$/)
       if (request.method === 'PATCH' && bookingMatch) {
         const input = await body(request)
         if (!['payment_pending', 'payment_review', 'request_received', 'in_review', 'quoted', 'confirmed', 'completed', 'declined'].includes(input.status) || (input.note && typeof input.note !== 'string') || String(input.note || '').length > 2000) throw new ApiError(400, 'Choose a valid booking status and note.')
-        const result = await supabase.from('bookings').update({ status: input.status, admin_note_encrypted: input.note ? encrypt(input.note) : null }).eq('id', bookingMatch[1]).select('id').maybeSingle()
-        if (!assertDb(result)) throw new ApiError(404, 'That booking could not be found.')
-        return response(200, { updated: true })
+        const old = assertDb(await supabase.from('bookings').select('id,status,details_encrypted').eq('id', bookingMatch[1]).maybeSingle())
+        if (!old) throw new ApiError(404, 'That booking could not be found.')
+        assertDb(await supabase.from('bookings').update({ status: input.status, admin_note_encrypted: input.note ? encrypt(input.note) : null }).eq('id', bookingMatch[1]))
+        let emailSent = false
+        if (['confirmed', 'declined'].includes(input.status) && old.status !== input.status) {
+          const details = decrypt(old.details_encrypted)
+          const approved = input.status === 'confirmed'
+          emailSent = await sendResendEmail({ to: details.email, subject: approved ? 'Your meet-and-greet booking is approved' : 'An update about your meet-and-greet booking', title: approved ? 'Your booking is confirmed' : 'Booking update', paragraphs: [approved ? `Your meet-and-greet booking (${old.id}) has been approved by the team.` : `The team has updated the status of your meet-and-greet booking (${old.id}).`, `Experience: ${String(details.experience || '').replaceAll('-', ' ')}`, `Date: ${details.date}${details.endDate && details.endDate !== details.date ? ` to ${details.endDate}` : ''}`, `Status: ${input.status}`, ...(input.note ? [`Team note: ${input.note}`] : [])], ctaLabel: 'VIEW YOUR ACCOUNT', ctaUrl: `${siteOrigin()}/account`, text: `Booking ${old.id}: ${input.status}. Experience: ${details.experience}. Date: ${details.date}${input.note ? `\nTeam note: ${input.note}` : ''}` })
+        }
+        return response(200, { updated: true, emailSent })
       }
       const inquiryMatch = path.match(/^\/api\/admin\/inquiries\/([\w-]+)$/)
       if (request.method === 'PATCH' && inquiryMatch) {

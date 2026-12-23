@@ -44,14 +44,26 @@ Meet-and-greet bookings save a pending record, show the selected crypto wallet, 
 
 ## Crypto payments and email setup
 
-The active storefront checkout uses BTC, ETH, and USDT on Ethereum (ERC-20). It does not call Stripe, so Stripe keys are not required for these checkout and booking flows. Payment screenshots are stored in a private Supabase bucket; run `supabase/payment_proofs.sql` once in the Supabase SQL Editor before accepting uploads. Staff manually review screenshots and mark orders or bookings after verification. The site displays USD amounts; it does not lock a crypto conversion rate.
+The active storefront checkout uses BTC, ETH, and USDT on Ethereum (ERC-20). It does not call Stripe, so Stripe keys are not required for these checkout and booking flows. Payment screenshots are stored in a private Supabase bucket; run `supabase/payment_proofs.sql` once in the Supabase SQL Editor before accepting uploads. Staff manually review screenshots and mark orders or bookings after verification. The wallet screen fetches indicative USD-to-crypto quotes from CoinGecko and caches rates for 30 seconds; the amount is not locked and staff still verify what arrived.
 
 Physical orders under $200 have a fixed $19 shipping fee. Physical orders of $200 or more ship free. Tax is not calculated in the current crypto checkout and the displayed total is before tax.
 
-Optional request email notifications use Resend. Set `RESEND_API_KEY`, `NOTIFICATION_EMAIL`, and `NOTIFICATION_FROM`. Without those, submitted requests are still saved and visible in the admin area.
+### Resend notifications and branded Supabase Auth email
+
+1. In Resend, add a sending domain you control and publish the DNS records Resend provides. Wait until the domain shows verified.
+2. Create a Resend API key. Set these Vercel Production variables (and Preview if needed):
+   - `RESEND_API_KEY` — the Resend API key, server-only.
+   - `NOTIFICATION_EMAIL` — the inbox that should receive new requests and payment-proof alerts.
+   - `NOTIFICATION_FROM` — a verified sender, for example `A Colbert Christmas <orders@your-verified-domain>`.
+   - `PUBLIC_BASE_URL` — the deployed website origin, such as `https://your-domain`.
+3. In Supabase, open **Authentication → SMTP Settings**, enable custom SMTP, and use Resend’s SMTP settings: host `smtp.resend.com`, port `465`, username `resend`, password your Resend API key, sender email on the verified domain, and sender name `A Colbert Christmas`.
+4. In **Authentication → Email Templates → Confirm signup**, set the subject to `Verify your A Colbert Christmas account` and paste `supabase/templates/confirm-signup.html` into the message body. The template uses Supabase’s `{{ .ConfirmationURL }}` variable. Keep email confirmation enabled and allow the production home URL in Authentication → URL Configuration.
+5. Redeploy Vercel after adding its environment variables. Supabase Auth sends signup verification via its SMTP configuration; the Vercel app uses Resend to alert the admin when a payment screenshot arrives and email customers when proof is received or an order/booking is approved.
+
+Use a sender name for the website, such as **A Colbert Christmas**, with a domain you control and have verified. Do not make the sender appear to be a personal email from Stephen Colbert unless that mailbox and identity are actually authorized and controlled. Without Resend variables, database updates still save, but email notifications report as unsent.
 
 ## Deploy and custom domain
 
-Vercel builds the Vite storefront and deploys the `api/[...path].js` serverless function. The SPA fallback rewrite must exclude `/api/*`; otherwise checkout and booking POST requests are rewritten to `index.html` and return 405. Import the GitHub repository into Vercel and use the default Vite build settings. Add the custom domain in Vercel Project Settings → Domains, then copy the exact DNS records Vercel displays into Hostinger. Keep the domain registered at Hostinger; do not change nameservers unless Vercel specifically instructs you to.
+Vercel builds the Vite storefront and deploys the shared `api/index.js` serverless function, which routes requests to the API handler. The API rewrite must be listed before the SPA fallback. Import the GitHub repository into Vercel and use the default Vite build settings. Add the custom domain in Vercel Project Settings → Domains, then copy the exact DNS records Vercel displays into Hostinger. Keep the domain registered at Hostinger; do not change nameservers unless Vercel specifically instructs you to.
 
 Connect the custom domain after the deployment succeeds. Email, shipping charges under $200, tax handling, customer support, privacy, returns, and shipping policies still need their live settings before launch.

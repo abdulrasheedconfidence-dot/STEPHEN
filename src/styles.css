@@ -93,6 +93,9 @@ body{background:var(--warm-paper);color:var(--ink)}.holiday-ribbon{height:35px;b
 .first-login-card .welcome-snow{position:static;display:block;margin:0 auto 12px;color:#b58c3e;font-size:30px}
 .first-login-card h2{margin:12px 0;font:600 clamp(38px,7vw,56px)/1.05 var(--serif);color:var(--pine)}
 .first-login-card p{margin:0 auto 24px;max-width:320px;color:#69685f;font-size:16px;line-height:1.65}
+.crypto-equivalent{display:block;margin-top:8px;font:700 25px/1.2 'Atkinson Hyperlegible',sans-serif;color:#173a32}
+.crypto-refresh-quote{display:flex;align-items:center;justify-content:center;gap:6px;margin:13px 0 8px;border:1px solid #ded8ca;background:#fffdf8;color:#31473d;padding:9px 11px;font:700 10px 'Atkinson Hyperlegible',sans-serif;letter-spacing:.35px}
+.crypto-refresh-quote:disabled{opacity:.6}
 @media(max-width:600px){.first-login-card{padding:42px 24px 30px}.verification-card h1{font-size:35px}}
 
 /* More breathing room in the order and booking flows */
