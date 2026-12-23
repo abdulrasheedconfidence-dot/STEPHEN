@@ -81,6 +81,20 @@ body{background:var(--warm-paper);color:var(--ink)}.holiday-ribbon{height:35px;b
   .button,.add-bag-button,.hero-meet-link,.checkout-back-link,.booking-prev{min-height:42px}.checkout-main>h1{font-size:36px}.booking-step h3{font-size:26px}.confirmation-mark{width:56px;height:56px}
 }
 
+.verification-card{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.verification-card h1{margin:4px 0 2px;font:600 40px/1.05 var(--serif);color:var(--pine)}
+.verification-card h1 em,.first-login-card h2 em{color:var(--cranberry);font-weight:500}
+.verification-card p{font-size:14px;line-height:1.7;color:#67675e}
+.verification-card p strong{color:var(--pine);overflow-wrap:anywhere}
+.verification-mark{display:grid;place-items:center;width:48px;height:48px;margin:14px 0 2px;border-radius:50%;background:#f1ecdf;color:var(--pine)}
+.verification-card .account-mode-switch{align-self:center}
+.first-login-overlay{z-index:1100}
+.first-login-card{position:relative;width:min(460px,calc(100vw - 30px));padding:54px 42px 42px;background:#fffaf0;border-top:4px solid var(--pine);box-shadow:0 24px 80px #0d171b45;text-align:center}
+.first-login-card .welcome-snow{position:static;display:block;margin:0 auto 12px;color:#b58c3e;font-size:30px}
+.first-login-card h2{margin:12px 0;font:600 clamp(38px,7vw,56px)/1.05 var(--serif);color:var(--pine)}
+.first-login-card p{margin:0 auto 24px;max-width:320px;color:#69685f;font-size:16px;line-height:1.65}
+@media(max-width:600px){.first-login-card{padding:42px 24px 30px}.verification-card h1{font-size:35px}}
+
 /* More breathing room in the order and booking flows */
 .checkout-layout{gap:clamp(28px,5vw,68px);padding-top:40px}
 .checkout-main{min-width:0}

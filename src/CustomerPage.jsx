@@ -11,6 +11,7 @@ export default function CustomerPage({ onHome, onUser }) {
   const [mode, setMode] = useState(new URLSearchParams(location.search).get('mode') === 'signup' ? 'signup' : 'login')
   const [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('')
+  const [verificationEmail, setVerificationEmail] = useState('')
 
   async function load() {
     if (!supabaseConfigured || !supabase) {
@@ -36,11 +37,12 @@ export default function CustomerPage({ onHome, onUser }) {
     try {
       if (!supabaseConfigured || !supabase) throw new Error('Customer sign-in is not configured yet. Add the Supabase website URL and publishable key to the deployment settings.')
       const result = mode === 'signup'
-        ? await supabase.auth.signUp({ email: fields.email, password: fields.password, options: { data: { full_name: fields.name }, emailRedirectTo: `${window.location.origin}/account` } })
+        ? await supabase.auth.signUp({ email: fields.email, password: fields.password, options: { data: { full_name: fields.name }, emailRedirectTo: `${window.location.origin}/` } })
         : await supabase.auth.signInWithPassword({ email: fields.email, password: fields.password })
       if (result.error) throw result.error
       if (!result.data.session) {
-        setMessage('Check your email for the Supabase confirmation link. After confirming, return here and sign in.')
+        if (mode === 'signup') setVerificationEmail(fields.email)
+        else setMessage('Check your email for the Supabase confirmation link, then sign in here.')
         return
       }
       await load()
@@ -49,6 +51,7 @@ export default function CustomerPage({ onHome, onUser }) {
   async function signOut() { await supabase?.auth.signOut(); setUser(null); setData(null); onUser?.(null) }
 
   if (busy) return <main className="account-page"><p>Opening your account…</p></main>
+  if (verificationEmail) return <main className="account-page"><section className="account-auth-card verification-card" aria-labelledby="verify-email-title"><button type="button" className="account-back" onClick={onHome}><ArrowLeft size={14} /> HOLIDAY SHOP</button><span className="verification-mark"><UserRound size={25} /></span><span className="handwritten-kicker">One quick step</span><h1 id="verify-email-title">Check your<br /><em>inbox.</em></h1><p>We sent an account verification link to <strong>{verificationEmail}</strong>. Open it to verify your email. The link will bring you back to the holiday shop.</p><button className="button button-red" type="button" onClick={onHome}>BACK TO THE SHOP <ArrowRight size={14} /></button><button className="account-mode-switch" type="button" onClick={() => { setVerificationEmail(''); setMode('login'); setMessage('') }}>Use a different email or sign in</button></section></main>
   if (!user) return <main className="account-page"><form className="account-auth-card" onSubmit={submit}><button type="button" className="account-back" onClick={onHome}><ArrowLeft size={14} /> HOLIDAY SHOP</button><UserRound size={26} /><span className="handwritten-kicker">Your Colbert Nation account</span><h1>{mode === 'signup' ? 'Join the list.' : 'Welcome back.'}</h1><p>Keep your orders, meet-and-greet requests, and fan club details together.</p>{mode === 'signup' && <label>Your name<input name="name" autoComplete="name" required maxLength="120" /></label>}<label>Email address<input name="email" type="email" autoComplete="email" required maxLength="254" /></label><label>Password<input name="password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 12 : 1} required />{mode === 'signup' && <small>Use at least 12 characters.</small>}</label>{message && <p className="checkout-error" role="alert">{message}</p>}<button className="button button-red" type="submit">{mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN'} <ArrowRight size={14} /></button><button className="account-mode-switch" type="button" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setMessage('') }}>{mode === 'signup' ? 'Already have an account? Sign in' : 'New to the shop? Create an account'}</button></form></main>
 
   return <main className="account-page account-dashboard"><header className="account-dash-head"><div><button className="account-back" onClick={onHome}><ArrowLeft size={14} /> HOLIDAY SHOP</button><span className="handwritten-kicker">Your Colbert Nation account</span><h1>Hello, <em>{user.name.split(' ')[0]}.</em></h1><p>{user.email}</p></div><button className="admin-signout" onClick={signOut}><LogOut size={14} /> SIGN OUT</button></header>

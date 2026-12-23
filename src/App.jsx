@@ -35,6 +35,7 @@ function App() {
   const [checkoutStatus, setCheckoutStatus] = useState('')
   const [favorites, setFavorites] = useState([])
   const [customer, setCustomer] = useState(null)
+  const [welcomeName, setWelcomeName] = useState('')
   const clearCart = useCallback(() => setCart([]), [])
 
   useEffect(() => {
@@ -55,12 +56,20 @@ function App() {
     if (!supabase) return undefined
     let active = true
     supabase.auth.getSession().then(({ data: { session } }) => { if (active) setCustomer(customerFromAuthUser(session?.user)) })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setCustomer(customerFromAuthUser(session?.user)))
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const signedInCustomer = customerFromAuthUser(session?.user)
+      setCustomer(signedInCustomer)
+      if (event === 'SIGNED_IN' && signedInCustomer) {
+        setWelcomeName(signedInCustomer.name)
+        setPopupOpen(false)
+        setPopupDismissed(true)
+      }
+    })
     return () => { active = false; subscription.unsubscribe() }
   }, [])
 
   useEffect(() => {
-    if (page !== 'home' || popupDismissed) return undefined
+    if (page !== 'home' || popupDismissed || welcomeName) return undefined
     const timer = window.setTimeout(() => setPopupOpen(true), 5000)
     return () => window.clearTimeout(timer)
   }, [page, popupDismissed])
@@ -144,7 +153,8 @@ function App() {
 
     <footer className="new-footer"><button className="brand new-brand" onClick={() => navigate('home')}><span className="brand-mark">C<span>✳</span></span><span className="brand-name">COLBERT<br />CHRISTMAS</span></button><span>MADE FOR COLBERT NATION &nbsp; · &nbsp; THE HOLIDAY EDITION</span><div className="footer-action-links"><button onClick={() => navigate('meet')}>MEET & GREET <ArrowRight size={13} /></button><button onClick={() => navigate('admin')}>ADMIN <ShieldCheck size={13} /></button></div></footer>
 
-    {page === 'home' && popupOpen && <div className="overlay welcome-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) { setPopupOpen(false); setPopupDismissed(true) } }}><section className="welcome-card" role="dialog" aria-modal="true" aria-labelledby="welcome-title"><button className="close-button welcome-close" onClick={() => { setPopupOpen(false); setPopupDismissed(true) }} aria-label="Close welcome message"><X /></button><div className="welcome-snow">✳</div><div className="welcome-copy"><span className="handwritten-kicker">A little invitation</span><h2 id="welcome-title">Want to meet<br /><em>Stephen Colbert</em><br />this Christmas?</h2><p>Make room for a holiday memory you’ll be telling for years.</p><button className="button button-red" onClick={() => navigate('meet')}>EXPLORE THE MEET & GREET <ArrowRight size={15} /></button><button className="welcome-dismiss" onClick={() => { setPopupOpen(false); setPopupDismissed(true) }}>I’LL KEEP BROWSING</button></div><div className="welcome-photo"><img src="/images/colbert-winter-red.jpg" alt="Stephen Colbert in a red winter outfit" /></div></section></div>}
+    {page === 'home' && welcomeName && <div className="overlay first-login-overlay"><section className="first-login-card" role="dialog" aria-modal="true" aria-labelledby="first-login-title"><span className="welcome-snow">✳</span><span className="handwritten-kicker">Your Colbert Nation account</span><h2 id="first-login-title">Welcome,<br /><em>{welcomeName}.</em></h2><p>Your account is ready. Enjoy the holiday shop.</p><button className="button button-red" onClick={() => setWelcomeName('')}>CONTINUE <ArrowRight size={15} /></button></section></div>}
+    {page === 'home' && popupOpen && !welcomeName && <div className="overlay welcome-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) { setPopupOpen(false); setPopupDismissed(true) } }}><section className="welcome-card" role="dialog" aria-modal="true" aria-labelledby="welcome-title"><button className="close-button welcome-close" onClick={() => { setPopupOpen(false); setPopupDismissed(true) }} aria-label="Close welcome message"><X /></button><div className="welcome-snow">✳</div><div className="welcome-copy"><span className="handwritten-kicker">A little invitation</span><h2 id="welcome-title">Want to meet<br /><em>Stephen Colbert</em><br />this Christmas?</h2><p>Make room for a holiday memory you’ll be telling for years.</p><button className="button button-red" onClick={() => navigate('meet')}>EXPLORE THE MEET & GREET <ArrowRight size={15} /></button><button className="welcome-dismiss" onClick={() => { setPopupOpen(false); setPopupDismissed(true) }}>I’LL KEEP BROWSING</button></div><div className="welcome-photo"><img src="/images/colbert-winter-red.jpg" alt="Stephen Colbert in a red winter outfit" /></div></section></div>}
 
     {cartOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false) }}><aside className="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title"><div className="drawer-head"><div><span className="eyebrow"><span /> WRAPPED WITH CARE <span /></span><h2 id="cart-title">Your bag <em>({itemCount})</em></h2></div><button className="close-button" onClick={() => setCartOpen(false)} aria-label="Close bag"><X /></button></div>{cart.length ? <><div className="cart-list">{cart.map((item) => <div className="cart-item" key={item.key}><div className="cart-thumb"><img src={item.image} alt="" /></div><div className="cart-item-copy"><h3>{item.name}</h3>{item.size && <span>Size {item.size}</span>}<span>{dollars(item.price)}</span><div className="qty-control"><button onClick={() => changeQty(item.key, -1)} aria-label={`Remove one ${item.name}`}><Minus size={13} /></button><span>{item.qty}</span><button onClick={() => changeQty(item.key, 1)} aria-label={`Add one ${item.name}`}><Plus size={13} /></button></div></div><b className="line-price">{dollars(item.price * item.qty)}</b></div>)}</div><div className="cart-bottom"><p className={`shipping-threshold ${physicalSubtotal >= 200 ? 'unlocked' : ''}`}>{physicalSubtotal === 0 ? 'Your fan membership is digital and needs no shipping.' : physicalSubtotal >= 200 ? '✳ Free shipping unlocked!' : '$19.00 shipping applies to physical orders under $200.'}</p><div className="subtotal"><span>SUBTOTAL</span><b>{dollars(subtotal)}</b></div><p>Taxes are calculated at secure checkout.</p><button className="button button-red checkout-button" onClick={() => { setCheckoutStatus(''); setCartOpen(false); navigate('checkout') }}>CONTINUE TO CHECKOUT <ArrowRight size={15} /></button>{checkoutStatus && <p className="form-status cart-status" role="status">{checkoutStatus}</p>}</div></> : <div className="empty-cart"><div><ShoppingBag /></div><h3>Your bag is ready for something merry.</h3><button className="button button-red" onClick={() => { setCartOpen(false); scrollTo('shop') }}>BROWSE THE SHOP <ArrowRight size={14} /></button></div>}</aside></div>}
 

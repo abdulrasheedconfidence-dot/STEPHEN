@@ -17,6 +17,8 @@ A responsive holiday storefront with Supabase customer sign-in and Postgres stor
    - `ADMIN_SESSION_SECRET` — random string with at least 32 characters
    - `DATA_ENCRYPTION_KEY` — base64-encoded random 32-byte key
 
+   For an existing Supabase database, run `supabase/server_role_permissions.sql` once in Dashboard → SQL Editor. This lets the Vercel server role read and write the private order and booking tables while keeping browser access behind the existing RLS policies.
+
    Generate the encryption key with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"` and the admin session secret with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
 5. Redeploy the Vercel project after saving environment variables.
 

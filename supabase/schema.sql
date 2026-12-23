@@ -96,4 +96,6 @@ create policy "Customers can read their inquiries" on public.inquiries
   for select to authenticated using (user_id = (select auth.uid()));
 
 grant select on public.profiles, public.orders, public.bookings, public.inquiries to authenticated;
+-- The server API uses SUPABASE_SECRET_KEY (service_role) for protected writes and reads.
+grant all privileges on table public.profiles, public.orders, public.bookings, public.inquiries, public.webhook_events to service_role;
 revoke all on public.webhook_events from anon, authenticated;
