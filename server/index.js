@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import handler from '../api/[...path].js'
+import { handleRequest } from './api-handler.js'
 
 try { process.loadEnvFile() } catch (error) { if (error.code !== 'ENOENT') throw error }
 
@@ -17,7 +17,7 @@ const server = createServer(async (incoming, outgoing) => {
       headers: incoming.headers,
       ...(body?.length ? { body, duplex: 'half' } : {}),
     })
-    const result = await handler.fetch(request)
+    const result = await handleRequest(request)
     outgoing.writeHead(result.status, Object.fromEntries(result.headers.entries()))
     outgoing.end(Buffer.from(await result.arrayBuffer()))
   } catch {

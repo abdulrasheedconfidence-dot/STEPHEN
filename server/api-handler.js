@@ -181,9 +181,12 @@ function assertDb(result) {
   return result.data
 }
 
-async function handleRequest(request) {
+export async function handleRequest(request) {
   const url = new URL(request.url)
-  const path = url.pathname
+  const forwardedPath = url.searchParams.get('__route')
+  const path = forwardedPath
+    ? `/api/${forwardedPath.replace(/^\/+/, '')}`
+    : url.pathname
   try {
     if (request.method === 'GET' && path === '/api/health') {
       return response(200, { ok: true, supabaseConfigured: Boolean(process.env.SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)), stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY) })
@@ -449,4 +452,3 @@ async function handleRequest(request) {
   }
 }
 
-export default { fetch: handleRequest }

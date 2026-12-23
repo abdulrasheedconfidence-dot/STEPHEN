@@ -6,11 +6,11 @@ process.env.ADMIN_SESSION_SECRET = 'test-admin-session-secret-that-is-long-enoug
 process.env.SUPABASE_URL = 'https://example.supabase.co'
 process.env.SUPABASE_SECRET_KEY = 'test-secret-key'
 
-const { default: handler } = await import('../api/[...path].js')
+const { handleRequest } = await import('../server/api-handler.js')
 
 async function call(path, options = {}) {
   const request = new Request(`https://store.example${path}`, options)
-  const result = await handler.fetch(request)
+  const result = await handleRequest(request)
   return { result, data: await result.json() }
 }
 
@@ -18,6 +18,12 @@ test('health endpoint reports deployment configuration without exposing secrets'
   const { result, data } = await call('/api/health')
   assert.equal(result.status, 200)
   assert.deepEqual(data, { ok: true, supabaseConfigured: true, stripeConfigured: false })
+})
+
+test('shared Vercel API entry point routes rewritten requests', async () => {
+  const { result, data } = await call('/api?__route=health')
+  assert.equal(result.status, 200)
+  assert.equal(data.ok, true)
 })
 
 test('admin endpoints require a signed session', async () => {
