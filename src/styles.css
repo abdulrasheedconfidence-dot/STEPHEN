@@ -81,6 +81,54 @@ body{background:var(--warm-paper);color:var(--ink)}.holiday-ribbon{height:35px;b
   .button,.add-bag-button,.hero-meet-link,.checkout-back-link,.booking-prev{min-height:42px}.checkout-main>h1{font-size:36px}.booking-step h3{font-size:26px}.confirmation-mark{width:56px;height:56px}
 }
 
+/* More breathing room in the order and booking flows */
+.checkout-layout{gap:clamp(28px,5vw,68px);padding-top:40px}
+.checkout-main{min-width:0}
+.checkout-main>.handwritten-kicker{display:inline-block;margin-bottom:3px}
+.checkout-main>h1{margin:10px 0 15px;line-height:1.12}
+.checkout-progress-label{margin:23px 0 25px}
+.checkout-lede{margin:0 0 28px;max-width:600px}
+.checkout-section-title{gap:13px;padding-bottom:13px;margin:30px 0 18px}
+.checkout-fields{gap:17px 15px}
+.checkout-form-page>.checkout-step-actions{margin-top:28px}
+.checkout-review-card{margin:0 0 16px;padding:18px 58px 17px 18px}
+.checkout-review-card h2{margin-bottom:10px}
+.checkout-review-card p{line-height:1.8}
+.checkout-error{margin:17px 0;padding:15px 16px;line-height:1.65}
+.checkout-security-note{margin-top:25px;padding:17px 0;line-height:1.65}
+.checkout-step-actions{gap:16px;margin-top:26px}
+.checkout-summary{padding:25px 24px 21px}
+.checkout-lines{margin-top:12px}
+.checkout-line{gap:14px;padding:16px 0}
+.crypto-options{gap:12px}
+.crypto-payment-card{padding:26px;display:grid;gap:11px}
+.crypto-amount-due{margin:18px 0;padding:17px}
+.crypto-wallet-detail{gap:17px;padding:15px}
+.payment-proof-form{gap:15px;margin-top:21px}
+.booking-step{padding:30px 28px 28px}
+.booking-step h3{margin:12px 0 22px;line-height:1.2}
+.experience-option-grid,.booking-travel-options{gap:12px}
+.experience-option{gap:14px;padding:15px}
+.booking-fields{gap:16px}
+.booking-step-actions{margin-top:24px}
+@media(max-width:700px){
+  .checkout-page{padding:24px 17px 56px}
+  .checkout-layout{grid-template-columns:minmax(0,1fr);gap:27px;padding-top:30px}
+  .checkout-main>h1{font-size:34px;line-height:1.13}
+  .checkout-progress-label{margin:20px 0 23px}
+  .checkout-lede{margin-bottom:23px}
+  .checkout-section-title{margin:27px 0 16px}
+  .checkout-fields{gap:15px}
+  .checkout-step-actions{align-items:center;margin-top:24px}
+  .checkout-summary{position:static;padding:21px 18px}
+  .checkout-review-card{padding:17px 52px 16px 16px;margin-bottom:14px}
+  .booking-step{padding:25px 17px 23px}
+  .booking-step h3{margin-bottom:19px}
+  .crypto-payment-card{padding:19px}
+  .crypto-wallet-detail{grid-template-columns:104px minmax(0,1fr);gap:13px;padding:11px}
+  .crypto-wallet-detail>img{width:104px;height:104px}
+}
+
 /* Larger, clearer type and touch targets across the storefront. */
 :root{font-size:17px}
 body{font-size:1rem;line-height:1.65}

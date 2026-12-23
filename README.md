@@ -1,10 +1,10 @@
 # A Colbert Christmas
 
-A responsive holiday storefront with Supabase customer sign-in and Postgres storage, Vercel Functions for the private API, Stripe Checkout scaffolding, an admin dashboard, premium fan club inquiries, and a guided meet-and-greet request flow.
+A responsive holiday storefront with Supabase customer sign-in and Postgres storage, Vercel Functions for the private API, crypto checkout with manual payment review, an admin dashboard, premium fan club membership, and a guided meet-and-greet booking flow.
 
 ## Connect the existing Supabase project
 
-1. In Supabase, open **SQL Editor**, paste and run [`supabase/schema.sql`](supabase/schema.sql). It creates the profile, order, booking, inquiry, and Stripe webhook tables with Row Level Security enabled.
+1. In Supabase, open **SQL Editor**, paste and run [`supabase/schema.sql`](supabase/schema.sql). It creates the profile, order, booking, inquiry, and webhook event tables with Row Level Security enabled.
 2. In Supabase **Authentication → URL Configuration**, set the Site URL to your Vercel deployment URL and add that URL plus `https://your-domain/account` to the allowed redirect URLs. Add your final custom domain after DNS is connected.
 3. In the Supabase project settings, copy the Project URL, publishable key, and secret key. The publishable key is used in the browser; the secret key is only used by the server.
 4. Add Vercel environment variables for Production and Preview:
@@ -34,20 +34,22 @@ The API runs on port 8787 and Vite proxies `/api/*` to it. If Supabase environme
 
 ## Data and access
 
-Customer passwords and sessions are managed by Supabase Auth. API requests include the signed-in customer's Supabase access token; the API validates it before accessing that customer's records. Admin access uses an HTTP-only signed session cookie. Supabase secret keys, Stripe keys, and the data encryption key must only be set as server environment variables.
+Customer passwords and sessions are managed by Supabase Auth. API requests include the signed-in customer's Supabase access token; the API validates it before accessing that customer's records. Admin access uses an HTTP-only signed session cookie. Supabase secret keys and the data encryption key must only be set as server environment variables.
 
 Orders, booking details, fan club inquiries, and admin booking notes are encrypted with AES-256-GCM before storage. The API decrypts them only for the signed-in customer or admin dashboard. Row Level Security is enabled on all tables, and customer read policies limit direct table access to that customer's rows.
 
-The meet-and-greet form records a request; it does not confirm a date, price, travel, hotel, or benefits. The fan club request does not charge the $899 membership fee or issue an active card. The admin dashboard can review requests and manually update their status.
+Meet-and-greet bookings save a pending record, show the selected crypto wallet, and accept a payment screenshot for manual review. A screenshot does not confirm a booking; staff must verify the payment and date. The current packages are $5,000 for standard flight (one day), $15,000 for private jet (three days), and $599 for Zoom. Christmas holiday bookings close after December 25, 2026.
 
-## Stripe and email setup
+## Crypto payments and email setup
 
-Before accepting payments, add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SHIPPING_RATE_IDS`, and `STRIPE_AUTOMATIC_TAX_ENABLED` to Vercel. Orders of $200 or more receive free shipping; configure the Stripe shipping-rate IDs for lower-value orders in each country you support. Configure the Stripe webhook URL as `https://your-domain/api/webhooks/stripe` and enable `checkout.session.completed` and `checkout.session.expired` events.
+The active storefront checkout uses BTC, ETH, and USDT on Ethereum (ERC-20). It does not call Stripe, so Stripe keys are not required for these checkout and booking flows. Payment screenshots are stored in a private Supabase bucket; run `supabase/payment_proofs.sql` once in the Supabase SQL Editor before accepting uploads. Staff manually review screenshots and mark orders or bookings after verification. The site displays USD amounts; it does not lock a crypto conversion rate.
+
+Physical orders of $200 or more receive free shipping. Physical orders under $200 remain blocked until a shipping rate is supplied. Tax is not calculated in the current crypto checkout and the displayed total is before tax.
 
 Optional request email notifications use Resend. Set `RESEND_API_KEY`, `NOTIFICATION_EMAIL`, and `NOTIFICATION_FROM`. Without those, submitted requests are still saved and visible in the admin area.
 
 ## Deploy and custom domain
 
-Vercel builds the Vite storefront and deploys the `api/[...path].js` serverless function. Import the GitHub repository into Vercel and use the default Vite build settings. Add the custom domain in Vercel Project Settings → Domains, then copy the exact DNS records Vercel displays into Hostinger. Keep the domain registered at Hostinger; do not change nameservers unless Vercel specifically instructs you to.
+Vercel builds the Vite storefront and deploys the `api/[...path].js` serverless function. The SPA fallback rewrite must exclude `/api/*`; otherwise checkout and booking POST requests are rewritten to `index.html` and return 405. Import the GitHub repository into Vercel and use the default Vite build settings. Add the custom domain in Vercel Project Settings → Domains, then copy the exact DNS records Vercel displays into Hostinger. Keep the domain registered at Hostinger; do not change nameservers unless Vercel specifically instructs you to.
 
-Connect the custom domain after the deployment succeeds. Stripe, email, shipping, tax, customer support, privacy, returns, and shipping policies still need their live settings before launch.
+Connect the custom domain after the deployment succeeds. Email, shipping charges under $200, tax handling, customer support, privacy, returns, and shipping policies still need their live settings before launch.

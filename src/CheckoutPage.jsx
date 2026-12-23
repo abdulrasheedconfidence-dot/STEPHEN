@@ -38,8 +38,12 @@ export default function CheckoutPage({ cart, user, onAccount, onBack, onPaid }) 
     }
     try {
       const response = await apiFetch('/api/checkout/crypto-order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
-      const result = await response.json()
+      const rawResponse = await response.text()
+      let result = null
+      try { result = rawResponse ? JSON.parse(rawResponse) : null } catch { }
+      if (!result || typeof result !== 'object') throw new Error(`Checkout could not reach its order service (HTTP ${response.status}). Your order was not confirmed. Please try again after the latest Vercel deployment is ready.`)
       if (!response.ok) throw new Error(result.error || 'The order could not be created.')
+      if (!result.reference || !Number.isInteger(result.amountCents)) throw new Error('The order service did not return an order reference. No payment screen was opened; please try again.')
       setOrder(result); setStep(4)
     } catch (issue) { setError(issue.message || 'The order could not be created.') } finally { setCreatingOrder(false) }
   }

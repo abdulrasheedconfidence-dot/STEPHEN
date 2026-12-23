@@ -31,8 +31,12 @@ export default function CryptoPayment({ type, id, method, amountCents, onComplet
       data.set('transactionHash', transactionHash.trim())
       data.set('file', file)
       const response = await apiFetch('/api/payment-proof', { method: 'POST', body: data })
-      const result = await response.json()
+      const rawResponse = await response.text()
+      let result = null
+      try { result = rawResponse ? JSON.parse(rawResponse) : null } catch { }
+      if (!result || typeof result !== 'object') throw new Error(`The payment proof service returned no usable response (HTTP ${response.status}). Your screenshot was not confirmed as received. Please try again.`)
       if (!response.ok) throw new Error(result.error || 'The screenshot could not be sent.')
+      if (!result.received) throw new Error('The payment proof service did not confirm receipt. Please try again before leaving this page.')
       onComplete()
     } catch (issue) { setError(issue.message || 'The screenshot could not be sent.') } finally { setUploading(false) }
   }
