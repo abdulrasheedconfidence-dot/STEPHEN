@@ -69,8 +69,14 @@ export default function BookingFlow({ user, onAccount }) {
     details.paymentMethod = paymentMethod
     try {
       const response = await apiFetch('/api/bookings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(details) })
-      const result = await response.json()
+      const rawResponse = await response.text()
+      let result = null
+      try { result = rawResponse ? JSON.parse(rawResponse) : null } catch { }
+      if (!result || typeof result !== 'object') {
+        throw new Error(`The booking service returned no usable response (HTTP ${response.status}). Your booking was not confirmed. Please refresh and try again; if this keeps happening, the site administrator needs to check the Vercel function logs.`)
+      }
       if (!response.ok) throw new Error(result.error || 'We could not save your booking.')
+      if (!result.reference) throw new Error('The booking service did not return a booking reference, so the wallet screen was not opened. Please try again.')
       setReference(result.reference); setBookingId(result.reference); setStep(4)
     } catch (error) { setMessage(error.message) } finally { setSending(false) }
   }
