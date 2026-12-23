@@ -231,14 +231,74 @@ export default async function handler(request) {
       const experiences = new Set(['in-person', 'zoom-interview', 'holiday-experience'])
       const travel = new Set(['standard-flight', 'private-jet', 'not-applicable'])
       const guests = Number(details.guests), days = Number(details.days)
-      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(details.date || '') && !Number.isNaN(Date.parse(`${details.date}T00:00:00Z`)) && details.date >= new Date().toISOString().slice(0, 10)
+      const lagosDate = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((part) => [part.type, part.value]))
+      const todayInLagos = `${lagosDate.year}-${lagosDate.month}-${lagosDate.day}`
+      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(details.date || '') && !Number.isNaN(Date.parse(`${details.date}T00:00:00Z`)) && details.date >= todayInLagos
       const validTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(details.time || '')
-      if (!experiences.has(details.experience) || !travel.has(details.travel) || !validText(details.location, 180) || !validDate || !validTime || !Number.isInteger(guests) || guests < 1 || guests > 20 || !Number.isInteger(days) || days < 1 || days > 30) throw new ApiError(400, 'Complete the experience, a future date, time, location, guest count, and duration.')
+      const expectedDays = details.travel === 'private-jet' ? 3 : 1
+      const expectedPriceCents = details.experience === 'zoom-interview' ? 59_900 : details.travel === 'private-jet' ? 1_500_000 : details.travel === 'standard-flight' ? 500_000 : null
+      const expectedEnd = new Date(`${details.date}T12:00:00Z`)
+      if (Number.isFinite(expectedEnd.getTime())) expectedEnd.setUTCDate(expectedEnd.getUTCDate() + expectedDays - 1)
+      const expectedEndDate = Number.isFinite(expectedEnd.getTime()) ? expectedEnd.toISOString().slice(0, 10) : ''
+      const validTravel = details.experience === 'zoom-interview' ? details.travel === 'not-applicable' : ['standard-flight', 'private-jet'].includes(details.travel)
+      const holidayOpen = new Date() < new Date('2026-12-26T00:00:00+01:00')
+      const validHolidayWindow = details.experience !== 'holiday-experience' || (holidayOpen && details.endDate <= '2026-12-25')
+      if (!experiences.has(details.experience) || !travel.has(details.travel) || !validTravel || !validHolidayWindow || !validText(details.location, 180) || !validDate || !validTime || !Number.isInteger(guests) || guests < 1 || guests > 20 || days !== expectedDays || details.endDate !== expectedEndDate) throw new ApiError(400, details.experience === 'holiday-experience' && !validHolidayWindow ? 'Christmas holiday bookings are only available through December 25, 2026.' : 'Complete the experience, travel package, dates, time, location, and guest count.')
       const id = randomUUID()
-      const payload = { ...details, name: user.name, email: user.email }
-      assertDb(await supabase.from('bookings').insert({ id, user_id: user.id, status: 'request_received', details_encrypted: encrypt(payload) }))
+      const payload = { ...details, priceCents: expectedPriceCents, currency: 'USD', name: user.name, email: user.email }
+      if (!['bitcoin', 'ethereum', 'usdt'].includes(details.paymentMethod)) throw new ApiError(400, 'Choose a cryptocurrency payment method.')
+      assertDb(await supabase.from('bookings').insert({ id, user_id: user.id, status: 'payment_pending', details_encrypted: encrypt(payload) }))
       const emailSent = await notifyInbox('meet-and-greet', payload, id)
-      return response(201, { received: true, reference: id, emailSent })
+      return response(201, { received: true, reference: id, emailSent, amountCents: expectedPriceCents })
+    }
+
+    if (request.method === 'POST' && path === '/api/checkout/crypto-order') {
+      const user = await requireCustomer(request, supabase)
+      const input = await body(request)
+      if (!validText(input.phone, 40) || !['bitcoin', 'ethereum', 'usdt'].includes(input.paymentMethod)) throw new ApiError(400, 'Enter a phone number and choose a crypto payment method.')
+      if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 20) throw new ApiError(400, 'Your bag is empty or has too many line items.')
+      const hasPhysicalItem = input.items.some((item) => item.id !== 'premium-membership')
+      const address = input.address || {}
+      if (hasPhysicalItem && (!validText(address.line1) || !validText(address.city) || !validText(address.region) || !validText(address.postal, 24) || !/^[A-Z]{2}$/.test(address.country || ''))) throw new ApiError(400, 'Complete all required shipping address fields.')
+      const lines = input.items.map((item) => {
+        const product = products[item.id], qty = Number(item.qty)
+        if (!product || !Number.isInteger(qty) || qty < 1 || qty > 10 || (product.wearable && !sizes.has(item.size))) throw new ApiError(400, 'A product, size, or quantity in your bag is no longer valid.')
+        return { id: item.id, name: product.name, size: product.wearable ? item.size : '', price: product.price, qty }
+      })
+      const subtotalCents = lines.reduce((sum, line) => sum + line.price * line.qty, 0)
+      const physicalSubtotalCents = lines.filter((line) => line.id !== 'premium-membership').reduce((sum, line) => sum + line.price * line.qty, 0)
+      if (physicalSubtotalCents > 0 && physicalSubtotalCents < freeShippingThresholdCents) throw new ApiError(409, 'Shipping is free for physical orders of $200 or more. The shipping charge for this smaller order still needs to be confirmed before payment.')
+      const id = randomUUID()
+      const customerDetails = { name: user.name, email: user.email, phone: input.phone.trim(), address, paymentMethod: input.paymentMethod }
+      assertDb(await supabase.from('orders').insert({ id, user_id: user.id, status: 'payment_pending', currency: 'USD', total_cents: subtotalCents, items: lines, customer_encrypted: encrypt(customerDetails) }))
+      return response(201, { received: true, reference: id, amountCents: subtotalCents })
+    }
+
+    if (request.method === 'POST' && path === '/api/payment-proof') {
+      const user = await requireCustomer(request, supabase)
+      const form = await request.formData()
+      const recordType = String(form.get('recordType') || '')
+      const recordId = String(form.get('recordId') || '')
+      const paymentMethod = String(form.get('paymentMethod') || '')
+      const transactionHash = String(form.get('transactionHash') || '').trim()
+      const file = form.get('file')
+      if (!['order', 'booking'].includes(recordType) || !/^[0-9a-f-]{36}$/i.test(recordId) || !['bitcoin', 'ethereum', 'usdt'].includes(paymentMethod)) throw new ApiError(400, 'Payment proof details are incomplete.')
+      if (!file || typeof file.arrayBuffer !== 'function' || file.size < 1 || file.size > 4 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new ApiError(400, 'Choose a PNG, JPG, or WebP screenshot up to 4 MB.')
+      if (transactionHash.length > 180) throw new ApiError(400, 'The transaction ID is too long.')
+      const table = recordType === 'order' ? 'orders' : 'bookings'
+      const encryptedColumn = recordType === 'order' ? 'customer_encrypted' : 'details_encrypted'
+      const query = await supabase.from(table).select(`id,user_id,status,${encryptedColumn}`).eq('id', recordId).eq('user_id', user.id).maybeSingle()
+      const row = assertDb(query)
+      if (!row) throw new ApiError(404, 'That payment request could not be found.')
+      if (row.status !== 'payment_pending') throw new ApiError(409, 'Payment proof has already been submitted or this request is no longer awaiting payment.')
+      const contentTypeExtensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
+      const storagePath = `${user.id}/${recordType}/${recordId}/${randomUUID()}.${contentTypeExtensions[file.type]}`
+      const upload = await supabase.storage.from('payment-proofs').upload(storagePath, Buffer.from(await file.arrayBuffer()), { contentType: file.type, upsert: false })
+      if (upload.error) throw new ApiError(503, 'The screenshot upload service is not ready. Please try again later.')
+      const record = decrypt(row[encryptedColumn])
+      const updatedRecord = { ...record, paymentMethod, transactionHash, paymentProofPath: storagePath, paymentProofUploadedAt: new Date().toISOString() }
+      assertDb(await supabase.from(table).update({ status: 'payment_review', [encryptedColumn]: encrypt(updatedRecord) }).eq('id', recordId).eq('user_id', user.id))
+      return response(201, { received: true, status: 'payment_review' })
     }
 
     if (request.method === 'POST' && path === '/api/checkout/session') {
@@ -307,6 +367,21 @@ export default async function handler(request) {
 
     if (path.startsWith('/api/admin/')) {
       if (!isAdmin(request)) throw new ApiError(401, 'Please sign in to view the admin area.')
+      if (request.method === 'GET' && path === '/api/admin/payment-proof') {
+        const recordType = url.searchParams.get('recordType') || ''
+        const recordId = url.searchParams.get('recordId') || ''
+        if (!['order', 'booking'].includes(recordType) || !/^[0-9a-f-]{36}$/i.test(recordId)) throw new ApiError(400, 'Choose a valid payment record.')
+        const table = recordType === 'order' ? 'orders' : 'bookings'
+        const encryptedColumn = recordType === 'order' ? 'customer_encrypted' : 'details_encrypted'
+        const result = await supabase.from(table).select(encryptedColumn).eq('id', recordId).maybeSingle()
+        const row = assertDb(result)
+        if (!row) throw new ApiError(404, 'That payment record could not be found.')
+        const details = decrypt(row[encryptedColumn])
+        if (!details.paymentProofPath) throw new ApiError(404, 'No payment screenshot has been submitted for this record.')
+        const signed = await supabase.storage.from('payment-proofs').createSignedUrl(details.paymentProofPath, 300)
+        if (signed.error || !signed.data?.signedUrl) throw new ApiError(503, 'The payment screenshot could not be opened.')
+        return response(200, { url: signed.data.signedUrl })
+      }
       if (request.method === 'GET' && path === '/api/admin/overview') {
         const [orders, inquiries, bookings, profiles] = await Promise.all([
           supabase.from('orders').select('id,status,total_cents'), supabase.from('inquiries').select('id,kind'), supabase.from('bookings').select('id'), supabase.from('profiles').select('id'),
@@ -316,7 +391,7 @@ export default async function handler(request) {
       }
       if (request.method === 'GET' && path === '/api/admin/orders') {
         const rows = assertDb(await supabase.from('orders').select('*').order('created_at', { ascending: false })) || []
-        return response(200, { orders: rows.map((row) => ({ id: row.id, createdAt: row.created_at, status: row.status, currency: row.currency, totalCents: row.total_cents, items: row.items, customer: decrypt(row.customer_encrypted) })) })
+        return response(200, { orders: rows.map((row) => { const customerDetails = decrypt(row.customer_encrypted); return { id: row.id, createdAt: row.created_at, status: row.status, currency: row.currency, totalCents: row.total_cents, items: row.items, hasPaymentProof: Boolean(customerDetails.paymentProofPath), paymentMethod: customerDetails.paymentMethod || '', customer: customerDetails } }) })
       }
       if (request.method === 'GET' && path === '/api/admin/inquiries') {
         const rows = assertDb(await supabase.from('inquiries').select('*').order('created_at', { ascending: false })) || []
@@ -342,7 +417,7 @@ export default async function handler(request) {
       const orderMatch = path.match(/^\/api\/admin\/orders\/([\w-]+)$/)
       if (request.method === 'PATCH' && orderMatch) {
         const input = await body(request)
-        if (!['paid', 'fulfilled', 'cancelled', 'refunded'].includes(input.status)) throw new ApiError(400, 'Choose a valid order status.')
+        if (!['payment_pending', 'payment_review', 'paid', 'fulfilled', 'cancelled', 'refunded'].includes(input.status)) throw new ApiError(400, 'Choose a valid order status.')
         const result = await supabase.from('orders').update({ status: input.status }).eq('id', orderMatch[1]).select('id').maybeSingle()
         if (!assertDb(result)) throw new ApiError(404, 'That order could not be found.')
         return response(200, { updated: true })
@@ -350,7 +425,7 @@ export default async function handler(request) {
       const bookingMatch = path.match(/^\/api\/admin\/bookings\/([\w-]+)$/)
       if (request.method === 'PATCH' && bookingMatch) {
         const input = await body(request)
-        if (!['request_received', 'in_review', 'quoted', 'confirmed', 'completed', 'declined'].includes(input.status) || (input.note && typeof input.note !== 'string') || String(input.note || '').length > 2000) throw new ApiError(400, 'Choose a valid booking status and note.')
+        if (!['payment_pending', 'payment_review', 'request_received', 'in_review', 'quoted', 'confirmed', 'completed', 'declined'].includes(input.status) || (input.note && typeof input.note !== 'string') || String(input.note || '').length > 2000) throw new ApiError(400, 'Choose a valid booking status and note.')
         const result = await supabase.from('bookings').update({ status: input.status, admin_note_encrypted: input.note ? encrypt(input.note) : null }).eq('id', bookingMatch[1]).select('id').maybeSingle()
         if (!assertDb(result)) throw new ApiError(404, 'That booking could not be found.')
         return response(200, { updated: true })
