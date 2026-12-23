@@ -181,7 +181,7 @@ function assertDb(result) {
   return result.data
 }
 
-export default async function handler(request) {
+async function handleRequest(request) {
   const url = new URL(request.url)
   const path = url.pathname
   try {
@@ -444,6 +444,9 @@ export default async function handler(request) {
     return response(404, { error: 'Not found.' })
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 500
+    if (status >= 500) console.error('[api] request failed', { method: request.method, path: new URL(request.url).pathname, name: error?.name, message: error?.message, stack: error?.stack })
     return response(status, { error: error instanceof ApiError ? error.message : 'Something went wrong. Please try again.' })
   }
 }
+
+export default { fetch: handleRequest }

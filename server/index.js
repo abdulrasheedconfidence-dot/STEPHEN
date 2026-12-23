@@ -17,7 +17,7 @@ const server = createServer(async (incoming, outgoing) => {
       headers: incoming.headers,
       ...(body?.length ? { body, duplex: 'half' } : {}),
     })
-    const result = await handler(request)
+    const result = await handler.fetch(request)
     outgoing.writeHead(result.status, Object.fromEntries(result.headers.entries()))
     outgoing.end(Buffer.from(await result.arrayBuffer()))
   } catch {

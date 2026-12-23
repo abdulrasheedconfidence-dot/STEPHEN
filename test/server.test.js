@@ -10,7 +10,7 @@ const { default: handler } = await import('../api/[...path].js')
 
 async function call(path, options = {}) {
   const request = new Request(`https://store.example${path}`, options)
-  const result = await handler(request)
+  const result = await handler.fetch(request)
   return { result, data: await result.json() }
 }
 
