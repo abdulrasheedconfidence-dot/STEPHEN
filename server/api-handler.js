@@ -235,7 +235,7 @@ export async function handleRequest(request) {
     : url.pathname
   try {
     if (request.method === 'GET' && path === '/api/health') {
-      return response(200, { ok: true, supabaseConfigured: Boolean(process.env.SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)), stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY) })
+      return response(200, { ok: true })
     }
     if (request.method === 'GET' && path === '/api/crypto-quote') {
       const method = url.searchParams.get('method') || ''

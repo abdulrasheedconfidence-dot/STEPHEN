@@ -14,10 +14,10 @@ async function call(path, options = {}) {
   return { result, data: await result.json() }
 }
 
-test('health endpoint reports deployment configuration without exposing secrets', async () => {
+test('health endpoint reveals no deployment configuration details', async () => {
   const { result, data } = await call('/api/health')
   assert.equal(result.status, 200)
-  assert.deepEqual(data, { ok: true, supabaseConfigured: true, stripeConfigured: false })
+  assert.deepEqual(data, { ok: true })
 })
 
 test('shared Vercel API entry point routes rewritten requests', async () => {
